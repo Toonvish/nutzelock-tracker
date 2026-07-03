@@ -1395,6 +1395,10 @@ tr[data-status="missed"],
   padding: 10px 14px;
   margin-bottom: 18px;
 }
+/* `display: flex` above would otherwise override the [hidden] attribute. */
+.party-strip[hidden] {
+  display: none;
+}
 .party-label {
   font-size: 0.8rem;
   font-weight: 600;
