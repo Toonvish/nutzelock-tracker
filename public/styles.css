@@ -446,7 +446,7 @@ tr.dragging,
 
 .combo-list {
   position: fixed;
-  z-index: 50;
+  z-index: 90; /* above modal overlay (80) — pickers live inside tool modals */
   margin: 0;
   padding: 4px;
   list-style: none;
@@ -1195,6 +1195,293 @@ tr[data-status="missed"],
   padding: 5px 13px;
   border-radius: 999px;
   text-shadow: 0 1px 1px rgba(0, 0, 0, 0.5);
+}
+
+/* Confirmed-write pulse: a soft green ring that fades out. */
+@keyframes savedFlash {
+  0% {
+    box-shadow: inset 0 0 0 2px rgba(63, 185, 80, 0.55);
+  }
+  100% {
+    box-shadow: inset 0 0 0 2px rgba(63, 185, 80, 0);
+  }
+}
+.saved-flash {
+  animation: savedFlash 0.9s ease-out both;
+}
+
+/* Action toast (undo) — neutral panel look, unlike the red error toast. */
+.toast.toast-action {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+.toast-btn {
+  border: none;
+  background: transparent;
+  color: var(--accent, #ff9f87);
+  font-weight: 700;
+  font-size: 0.9rem;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+.toast-btn:hover {
+  text-decoration: underline;
+}
+
+/* Run stats chips in the session header */
+.run-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.stat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 11px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel);
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.stat-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+
+/* Tools bar (type chart / matchup / abilities open as modals) */
+.tools-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.tools-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  margin-right: 4px;
+}
+.tool-panel h3 {
+  margin: 0 0 14px;
+  padding-right: 28px;
+}
+
+/* Skeleton loader for the routes area */
+.skeleton-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.sk {
+  border-radius: 8px;
+  background: linear-gradient(
+    100deg,
+    var(--panel-2) 40%,
+    rgba(255, 255, 255, 0.07) 50%,
+    var(--panel-2) 60%
+  );
+  background-size: 200% 100%;
+  animation: skShimmer 1.3s linear infinite;
+}
+.sk-name {
+  width: 140px;
+  height: 16px;
+}
+.sk-sprite {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+}
+.sk-wide {
+  flex: 1;
+  height: 16px;
+}
+@keyframes skShimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+/* ---- Status pill (replaces the native status select) ---- */
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+  min-width: 108px;
+}
+.status-pill .pill-label {
+  flex: 1;
+  text-align: left;
+  font-weight: 600;
+}
+.status-pill .pill-caret {
+  color: var(--muted);
+  font-size: 0.65rem;
+}
+.status-pill:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.status-pill:hover:not(:disabled) {
+  border-color: var(--accent, #ff9f87);
+}
+.status-pill[data-status="caught"] .pill-label {
+  color: var(--green);
+}
+.status-pill[data-status="boxed"] .pill-label {
+  color: var(--blue);
+}
+.status-pill[data-status="fainted"] .pill-label {
+  color: var(--red);
+}
+.status-pill[data-status="missed"] .pill-label {
+  color: var(--gray);
+}
+.status-pill[data-status="bro_failed"] .pill-label {
+  color: var(--bro);
+}
+.status-pill[data-status=""] .pill-label {
+  color: var(--muted);
+  font-weight: 400;
+}
+.status-menu .combo-item {
+  min-width: 130px;
+}
+.enc-status-row .status-pill {
+  flex: 1;
+}
+
+/* ---- Party strip (alive team) ---- */
+.party-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 10px 14px;
+  margin-bottom: 18px;
+}
+.party-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+.party-mons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.party-mon {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 2px;
+}
+.party-mon img {
+  width: 42px;
+  height: 42px;
+  display: block;
+  image-rendering: pixelated;
+  object-fit: contain;
+}
+
+/* ---- Mobile: routes table becomes cards ---- */
+@media (max-width: 640px) {
+  .routes-table thead {
+    display: none;
+  }
+  .routes-table,
+  .routes-table tbody {
+    display: block;
+  }
+  .routes-table tbody tr {
+    display: grid;
+    grid-template-columns: 56px 1fr max-content;
+    grid-template-areas:
+      "name name name"
+      "sprite pokemon pokemon"
+      "sprite nick nick"
+      "sprite status actions";
+    gap: 6px 10px;
+    align-items: center;
+    padding: 12px;
+    margin-bottom: 10px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--panel);
+  }
+  .routes-table td {
+    display: block;
+    border: none;
+    padding: 0;
+  }
+  .routes-table .route-name-cell {
+    grid-area: name;
+  }
+  .routes-table .col-sprite {
+    grid-area: sprite;
+  }
+  .routes-table .pokemon-cell {
+    grid-area: pokemon;
+  }
+  .routes-table .nick-cell {
+    grid-area: nick;
+  }
+  .routes-table .col-status {
+    grid-area: status;
+  }
+  .routes-table .col-actions {
+    grid-area: actions;
+    justify-self: end;
+    white-space: nowrap;
+  }
+}
+
+/* ---- Respect reduced-motion preferences ---- */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 /* ---- Ability lookup ---- */

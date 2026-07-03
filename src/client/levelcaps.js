@@ -1,6 +1,6 @@
 // Level caps (gym leaders, Elite Four, …) for the active run.
-import { $, el, toast } from "./dom.js";
-import { api } from "./api.js";
+import { $, el, toast, softDelete } from "./dom.js";
+import { api, CLIENT_ID } from "./api.js";
 import { state, runHeaders } from "./state.js";
 
 export async function loadCaps() {
@@ -49,28 +49,39 @@ function buildCapChip(cap) {
 }
 
 async function toggleCap(cap) {
+  const prev = cap.cleared;
+  cap.cleared = prev ? 0 : 1; // optimistic
+  renderCaps();
   try {
     const updated = await api(`/api/level-caps/${cap.id}`, {
       method: "PUT",
-      body: JSON.stringify({ cleared: !cap.cleared }),
+      body: JSON.stringify({ cleared: !prev }),
       headers: runHeaders(),
     });
     Object.assign(cap, updated);
-    renderCaps();
   } catch (err) {
+    cap.cleared = prev;
+    renderCaps();
     toast(err.message);
   }
 }
 
-async function deleteCap(cap) {
-  try {
-    await api(`/api/level-caps/${cap.id}`, {
-      method: "DELETE",
-      headers: runHeaders(),
-    });
-    state.levelCaps = state.levelCaps.filter((c) => c.id !== cap.id);
-    renderCaps();
-  } catch (err) {
-    toast(err.message);
-  }
+function deleteCap(cap) {
+  const idx = state.levelCaps.indexOf(cap);
+  if (idx < 0) return;
+  state.levelCaps.splice(idx, 1); // disappear instantly, commit after undo window
+  renderCaps();
+  softDelete({
+    label: `Removed "${cap.name}"`,
+    commit: () =>
+      fetch(`/api/level-caps/${cap.id}`, {
+        method: "DELETE",
+        headers: { ...runHeaders(), "x-client-id": CLIENT_ID },
+        keepalive: true,
+      }),
+    restore: () => {
+      state.levelCaps.splice(Math.min(idx, state.levelCaps.length), 0, cap);
+      renderCaps();
+    },
+  });
 }

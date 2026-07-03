@@ -1,5 +1,5 @@
 // Ability lookup: autocomplete over the PokeAPI ability list → effect text.
-import { $, el, input, toast } from "./dom.js";
+import { $, el, input, toast, openToolModal } from "./dom.js";
 import { api } from "./api.js";
 import { POKEAPI, GEN_ORDER, GEN_LABELS } from "./constants.js";
 import { closeAllCombos, positionCombo } from "./combo.js";
@@ -65,7 +65,7 @@ async function getAbilityInfo(name) {
 }
 
 export function setupAbilities() {
-  const details = $("#ability-section");
+  const panel = $("#ability-section");
   const host = $("#ability-picker");
   const result = $("#ability-result");
 
@@ -173,7 +173,9 @@ export function setupAbilities() {
   });
   inp.addEventListener("blur", () => setTimeout(closeList, 150));
 
-  details.addEventListener("toggle", () => {
-    if (details.open) ensureList();
+  $("#open-abilities").addEventListener("click", () => {
+    openToolModal(panel);
+    ensureList();
+    inp.focus();
   });
 }

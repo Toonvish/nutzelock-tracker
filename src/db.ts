@@ -321,6 +321,67 @@ export async function getRunSessionId(runId: number): Promise<number | null> {
   return r ? (r.session_id as number) : null;
 }
 
+// ---- single-query access contexts -------------------------------------
+// Each request needs "which session does this row belong to?" for the access
+// check plus the run id for the WS publish. Fetch all of it in ONE round trip
+// instead of chaining getXSessionId -> getSessionById -> getXRunId (matters on
+// a remote Turso DB where every query is a network hop).
+
+export interface AccessContext {
+  session: SessionRow;
+  runId: number;
+}
+
+function splitCtx(row: any): AccessContext | null {
+  if (!row) return null;
+  const { ctx_run_id, ...session } = row;
+  return { session: session as SessionRow, runId: ctx_run_id as number };
+}
+
+export async function getRunContext(runId: number): Promise<AccessContext | null> {
+  return splitCtx(
+    await one(
+      `SELECT s.*, rn.id AS ctx_run_id FROM runs rn
+       JOIN sessions s ON s.id = rn.session_id WHERE rn.id = ?`,
+      [runId],
+    ),
+  );
+}
+
+export async function getRouteContext(routeId: number): Promise<AccessContext | null> {
+  return splitCtx(
+    await one(
+      `SELECT s.*, rt.run_id AS ctx_run_id FROM routes rt
+       JOIN runs rn ON rn.id = rt.run_id
+       JOIN sessions s ON s.id = rn.session_id WHERE rt.id = ?`,
+      [routeId],
+    ),
+  );
+}
+
+export async function getEncounterContext(encId: number): Promise<AccessContext | null> {
+  return splitCtx(
+    await one(
+      `SELECT s.*, rt.run_id AS ctx_run_id FROM encounters e
+       JOIN routes rt ON rt.id = e.route_id
+       JOIN runs rn ON rn.id = rt.run_id
+       JOIN sessions s ON s.id = rn.session_id WHERE e.id = ?`,
+      [encId],
+    ),
+  );
+}
+
+export async function getLevelCapContext(capId: number): Promise<AccessContext | null> {
+  return splitCtx(
+    await one(
+      `SELECT s.*, lc.run_id AS ctx_run_id FROM level_caps lc
+       JOIN runs rn ON rn.id = lc.run_id
+       JOIN sessions s ON s.id = rn.session_id WHERE lc.id = ?`,
+      [capId],
+    ),
+  );
+}
+
 /**
  * Start a new attempt in a session: copy the latest run's routes + level caps
  * with empty encounters, numbered max(run_number)+1. (Like the old cloneRun.)
@@ -431,36 +492,33 @@ export async function listRoutes(runId: number): Promise<RouteRow[]> {
   return routes.map((rt) => ({ ...rt, encounters: byRoute.get(rt.id) ?? [] }));
 }
 
-/** Slot count for a route depends on its session's mode. */
-async function runMode(runId: number): Promise<Mode> {
-  const r = await one(
-    `SELECT s.mode AS mode FROM runs rn JOIN sessions s ON s.id = rn.session_id
-     WHERE rn.id = ?`,
-    [runId],
-  );
-  return (r?.mode as Mode) ?? "normal";
-}
-
 export async function createRoute(
   runId: number,
   name: string,
 ): Promise<RouteRow> {
-  const mode = await runMode(runId);
-  const { pos } = await one(
-    "SELECT COALESCE(MAX(position), -1) + 1 AS pos FROM routes WHERE run_id = ?",
+  // Slot count depends on the session's mode; fetch mode + next position in
+  // one query, then batch the encounter inserts (3 round trips total).
+  const meta = await one(
+    `SELECT s.mode AS mode,
+            (SELECT COALESCE(MAX(position), -1) + 1 FROM routes WHERE run_id = rn.id) AS pos
+     FROM runs rn JOIN sessions s ON s.id = rn.session_id WHERE rn.id = ?`,
     [runId],
   );
   const route = (await one(
     "INSERT INTO routes (run_id, name, position) VALUES (?, ?, ?) RETURNING *",
-    [runId, name, pos],
+    [runId, name, meta?.pos ?? 0],
   )) as Omit<RouteRow, "encounters">;
-  const slots = mode === "soullink" ? [0, 1] : [0];
-  for (const slot of slots)
-    await exec("INSERT INTO encounters (route_id, slot) VALUES (?, ?)", [
-      route.id,
-      slot,
-    ]);
-  return { ...route, encounters: await encountersForRoute(route.id) };
+  const slots = meta?.mode === "soullink" ? [0, 1] : [0];
+  await ready();
+  const results = await client().batch(
+    slots.map((slot) => ({
+      sql: "INSERT INTO encounters (route_id, slot) VALUES (?, ?) RETURNING *",
+      args: [route.id, slot],
+    })),
+    "write",
+  );
+  const encounters = results.map((r) => r.rows[0] as any as EncounterRow);
+  return { ...route, encounters };
 }
 
 export async function updateRouteName(
@@ -548,6 +606,7 @@ export async function updateEncounter(
     nickname?: string | null;
     status?: Status | null;
   },
+  mode?: Mode, // pass when known to skip the mode-lookup query
 ): Promise<{ encounter: EncounterRow; partner: EncounterRow | null } | null> {
   const sets: string[] = [];
   const args: any[] = [];
@@ -579,14 +638,18 @@ export async function updateEncounter(
 
   let partner: EncounterRow | null = null;
   if ("status" in fields) {
-    const ctx = await one(
-      `SELECT s.mode AS mode FROM encounters e
-       JOIN routes rt ON rt.id = e.route_id
-       JOIN runs rn ON rn.id = rt.run_id
-       JOIN sessions s ON s.id = rn.session_id WHERE e.id = ?`,
-      [id],
-    );
-    if (ctx?.mode === "soullink") {
+    const m =
+      mode ??
+      (
+        await one(
+          `SELECT s.mode AS mode FROM encounters e
+           JOIN routes rt ON rt.id = e.route_id
+           JOIN runs rn ON rn.id = rt.run_id
+           JOIN sessions s ON s.id = rn.session_id WHERE e.id = ?`,
+          [id],
+        )
+      )?.mode;
+    if (m === "soullink") {
       const st = fields.status;
       let partnerStatus: Status | null = null;
       if (st === "fainted" || st === "missed") partnerStatus = "bro_failed";

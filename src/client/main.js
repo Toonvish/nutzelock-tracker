@@ -157,7 +157,9 @@ setupAbilities();
 
 // ---- Boot ----
 (async () => {
-  await loadPokedex();
+  // The Pokédex list (~1 MB on first visit) only powers the pickers' search —
+  // don't block first paint on it.
+  loadPokedex();
   try {
     state.me = (await api("/api/me")).user;
   } catch {

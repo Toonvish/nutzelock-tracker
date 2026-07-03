@@ -36,6 +36,75 @@ export function toast(msg) {
   setTimeout(() => node.remove(), 3200);
 }
 
+/** Toast with an action button (e.g. Undo). Returns { dismiss }. */
+export function toastAction(msg, actionLabel, onAction, ms = 5000) {
+  const node = el("div", "toast toast-action");
+  const text = el("span");
+  text.textContent = msg;
+  const btn = el("button", "toast-btn");
+  btn.type = "button";
+  btn.textContent = actionLabel;
+  node.append(text, btn);
+  document.body.appendChild(node);
+  const timer = setTimeout(() => node.remove(), ms);
+  const dismiss = () => {
+    clearTimeout(timer);
+    node.remove();
+  };
+  btn.addEventListener("click", () => {
+    dismiss();
+    onAction();
+  });
+  return { dismiss };
+}
+
+// ---- soft delete: remove instantly, commit after a grace window ----
+// The item disappears from the UI at once; the DELETE only fires when the
+// undo window closes (or the page hides), so "Undo" costs nothing.
+const pendingDeletes = new Set();
+
+export function softDelete({ label, commit, restore, ms = 5000 }) {
+  let done = false;
+  const fire = () => {
+    if (done) return;
+    done = true;
+    pendingDeletes.delete(fire);
+    try {
+      commit();
+    } catch {
+      /* page may be unloading */
+    }
+  };
+  pendingDeletes.add(fire);
+  const t = setTimeout(fire, ms);
+  toastAction(
+    label,
+    "Undo",
+    () => {
+      if (done) return;
+      done = true;
+      clearTimeout(t);
+      pendingDeletes.delete(fire);
+      restore();
+    },
+    ms,
+  );
+}
+// Flush pending deletes if the tab closes/navigates before the window ends
+// (commits use fetch keepalive so the request survives unload).
+addEventListener("pagehide", () => {
+  for (const fire of [...pendingDeletes]) fire();
+});
+
+/** Open a persistent tool panel in a modal; the panel node is moved into the
+ *  modal and moved back to its hidden home on close (state survives). */
+export function openToolModal(node, { wide = false } = {}) {
+  const home = node.parentElement;
+  const modal = openModal(node, { onClose: () => home.appendChild(node) });
+  if (wide) modal.classList.add("modal-wide");
+  return modal;
+}
+
 export function renderSprite(box, url) {
   box.innerHTML = "";
   if (url) {
@@ -44,6 +113,7 @@ export function renderSprite(box, url) {
     img.src = url;
     img.alt = "";
     img.loading = "lazy";
+    img.decoding = "async";
     img.addEventListener("error", () => {
       box.classList.add("empty");
       img.remove();

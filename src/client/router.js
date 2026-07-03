@@ -1,7 +1,7 @@
 // History router, the three views (login / sessions / session), the session
 // header + attempt switcher, the new-session modal, and the live-sync socket.
 import { $, el, toast, closeModal, openModal } from "./dom.js";
-import { api } from "./api.js";
+import { api, CLIENT_ID } from "./api.js";
 import { state, runHeaders } from "./state.js";
 import { loadRoutesData, refreshRoutes } from "./routes.js";
 import { loadCaps } from "./levelcaps.js";
@@ -37,6 +37,7 @@ export function connectWS() {
     } catch {
       return;
     }
+    if (m.src === CLIENT_ID) return; // our own write — state is already updated
     if (m.type === "routes" && m.runId === state.activeRunId) refreshRoutes();
     else if (m.type === "caps" && m.runId === state.activeRunId) loadCaps();
     else if (m.type === "session") reloadAttempts();
@@ -127,8 +128,9 @@ async function openSession(sid) {
   showView("session-view");
   renderSessionHeader();
   watchSession();
-  await loadRoutesData();
+  const routesReady = loadRoutesData(); // routes + caps fetch in parallel
   loadCaps();
+  await routesReady;
 }
 
 /** Refetch the session meta + attempts (after a new run or rename). */

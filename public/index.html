@@ -43,6 +43,7 @@
             <a id="back-link" class="back-link" href="/sessions">← Sessions</a>
             <h2 id="run-title"></h2>
             <p id="run-subtitle" class="muted"></p>
+            <div id="run-stats" class="run-stats"></div>
           </div>
           <div class="run-header-actions">
             <span id="sync-dot" class="sync-dot" title="Live sync"></span>
@@ -59,6 +60,8 @@
         </header>
 
         <div id="routes-section">
+          <div id="party-strip" class="party-strip" hidden></div>
+
           <details id="caps-section" class="caps" open>
             <summary>Level caps</summary>
             <div id="caps-list" class="caps-list"></div>
@@ -74,41 +77,12 @@
             </form>
           </details>
 
-          <details id="type-chart-section" class="caps">
-            <summary>⚡ Type chart</summary>
-            <div id="type-grid" class="tc-grid"></div>
-            <div class="tc-legend">
-              <span class="tc-leg"><i class="tc-sw eff-super"></i>Super effective (2×)</span>
-              <span class="tc-leg"><i class="tc-sw eff-weak"></i>Not very effective (½×)</span>
-              <span class="tc-leg"><i class="tc-sw eff-none"></i>No effect (0×)</span>
-              <span class="tc-leg"><i class="tc-sw eff-normal"></i>Normal (1×)</span>
-            </div>
-          </details>
-
-          <details id="matchup-section" class="caps">
-            <summary>⚔️ Type matchup</summary>
-            <div class="matchup-controls">
-              <div id="matchup-picker"></div>
-              <select id="mu-type1" title="Primary type"></select>
-              <select id="mu-type2" title="Secondary type (or none)"></select>
-            </div>
-            <p class="muted tc-note">
-              Pick a Pokémon to prefill its types, or set them yourself (rom hacks).
-              Shows how each attacking type fares against the duo.
-            </p>
-            <div id="matchup-result" class="matchup-result"></div>
-          </details>
-
-          <details id="ability-section" class="caps">
-            <summary>💡 Ability lookup</summary>
-            <div class="ability-controls">
-              <div id="ability-picker"></div>
-            </div>
-            <p class="muted tc-note">
-              Search any ability to see what it does.
-            </p>
-            <div id="ability-result" class="ability-result"></div>
-          </details>
+          <div class="tools-bar">
+            <span class="tools-label">Tools</span>
+            <button id="open-typechart" type="button" class="btn tool-btn">⚡ Type chart</button>
+            <button id="open-matchup" type="button" class="btn tool-btn">⚔️ Type matchup</button>
+            <button id="open-abilities" type="button" class="btn tool-btn">💡 Abilities</button>
+          </div>
 
           <form id="add-route-form" class="add-route">
             <input
@@ -123,6 +97,47 @@
           <div id="routes-area"></div>
         </div>
       </main>
+    </div>
+
+    <!-- Tool panels live here hidden; opening a tool moves its panel into a
+         modal and returns it on close, so its state (rendered chart, picked
+         types) survives across opens. -->
+    <div id="tool-panels" hidden>
+      <div id="type-chart-section" class="tool-panel">
+        <h3>⚡ Type chart</h3>
+        <div id="type-grid" class="tc-grid"></div>
+        <div class="tc-legend">
+          <span class="tc-leg"><i class="tc-sw eff-super"></i>Super effective (2×)</span>
+          <span class="tc-leg"><i class="tc-sw eff-weak"></i>Not very effective (½×)</span>
+          <span class="tc-leg"><i class="tc-sw eff-none"></i>No effect (0×)</span>
+          <span class="tc-leg"><i class="tc-sw eff-normal"></i>Normal (1×)</span>
+        </div>
+      </div>
+
+      <div id="matchup-section" class="tool-panel">
+        <h3>⚔️ Type matchup</h3>
+        <div class="matchup-controls">
+          <div id="matchup-picker"></div>
+          <select id="mu-type1" title="Primary type"></select>
+          <select id="mu-type2" title="Secondary type (or none)"></select>
+        </div>
+        <p class="muted tc-note">
+          Pick a Pokémon to prefill its types, or set them yourself (rom hacks).
+          Shows how each attacking type fares against the duo.
+        </p>
+        <div id="matchup-result" class="matchup-result"></div>
+      </div>
+
+      <div id="ability-section" class="tool-panel">
+        <h3>💡 Ability lookup</h3>
+        <div class="ability-controls">
+          <div id="ability-picker"></div>
+        </div>
+        <p class="muted tc-note">
+          Search any ability to see what it does.
+        </p>
+        <div id="ability-result" class="ability-result"></div>
+      </div>
     </div>
 
     <script src="/app.js" type="module"></script>

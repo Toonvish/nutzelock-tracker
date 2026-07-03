@@ -1,6 +1,6 @@
 // Type-effectiveness chart (per generation). The 18 compact type infos come
 // from our own cached /api/typechart endpoint (one request, not 18 to PokeAPI).
-import { $, el, capitalize } from "./dom.js";
+import { $, el, capitalize, openToolModal } from "./dom.js";
 import { api } from "./api.js";
 import { GEN_ORDER, TYPE_COLORS } from "./constants.js";
 import { getGen, onGenChange } from "./gen.js";
@@ -119,7 +119,7 @@ function enableTypeHover(table) {
 }
 
 export function setupTypeChart() {
-  const details = $("#type-chart-section");
+  const panel = $("#type-chart-section");
   const grid = $("#type-grid");
 
   let loaded = false;
@@ -135,8 +135,9 @@ export function setupTypeChart() {
       grid.innerHTML = `<p>Couldn't load type data from PokeAPI.</p>`;
     }
   };
-  details.addEventListener("toggle", () => {
-    if (details.open) ensure();
+  $("#open-typechart").addEventListener("click", () => {
+    openToolModal(panel, { wide: true });
+    ensure();
   });
   onGenChange(() => {
     if (loaded) draw();

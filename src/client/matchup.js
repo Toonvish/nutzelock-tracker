@@ -1,5 +1,5 @@
 // Type matchup calculator: pick a Pokémon (or two types) → effectiveness chips.
-import { $, el, capitalize } from "./dom.js";
+import { $, el, capitalize, openToolModal } from "./dom.js";
 import { TYPE_NAMES, TYPE_COLORS, MULT_LABEL } from "./constants.js";
 import { input } from "./dom.js";
 import { spriteUrl, filterPokedex, getPokemonDetail } from "./pokedex.js";
@@ -132,7 +132,7 @@ function colorTypeSelect(sel) {
 }
 
 export function setupMatchup() {
-  const details = $("#matchup-section");
+  const panel = $("#matchup-section");
   const host = $("#matchup-picker");
   const t1 = $("#mu-type1");
   const t2 = $("#mu-type2");
@@ -206,7 +206,8 @@ export function setupMatchup() {
   t1.addEventListener("change", refresh);
   t2.addEventListener("change", refresh);
   onGenChange(refresh);
-  details.addEventListener("toggle", () => {
-    if (details.open) refresh();
+  $("#open-matchup").addEventListener("click", () => {
+    openToolModal(panel);
+    refresh();
   });
 }

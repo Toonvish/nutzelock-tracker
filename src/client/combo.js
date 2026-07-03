@@ -34,6 +34,7 @@ export function openComboList(inp, filtered, onPick) {
     img.src = spriteUrl(e.id);
     img.alt = "";
     img.loading = "lazy";
+    img.decoding = "async";
     const name = el("span");
     name.textContent = e.display;
     const idTag = el("span", "combo-id");

@@ -15,7 +15,6 @@ import {
   getUser,
   listSessionsForUser,
   getSessionByShareId,
-  getSessionById,
   createSession,
   updateSession,
   deleteSession,
@@ -23,23 +22,20 @@ import {
   cleanupGuestSessions,
   listRuns,
   createNextRun,
-  getRunSessionId,
+  getRunContext,
+  getRouteContext,
+  getEncounterContext,
+  getLevelCapContext,
   listRoutes,
   createRoute,
   updateRouteName,
   deleteRoute,
   reorderRoutes,
-  getRouteRunId,
-  getRouteSessionId,
-  getEncounterRunId,
-  getEncounterSessionId,
   updateEncounter,
   listLevelCaps,
   createLevelCap,
   updateLevelCap,
   deleteLevelCap,
-  getLevelCapRunId,
-  getLevelCapSessionId,
 } from "./db.ts";
 // Embed the frontend so `bun build --compile` yields a single executable.
 import indexHtml from "../public/index.html" with { type: "file" };
@@ -189,12 +185,12 @@ function originOf(req: Request): string {
 }
 
 // ---- session access (capability = share_id, or ownership) ----
-async function sessionAccess(
+// The session row is already in hand (fetched by the single-query contexts),
+// so the share-id check costs nothing; only the owner path hits the DB.
+async function accessToSession(
   req: Request,
-  sessionId: number | null,
+  session: SessionRow | null | undefined,
 ): Promise<SessionRow | null> {
-  if (sessionId == null) return null;
-  const session = await getSessionById(sessionId);
   if (!session) return null;
   const shareId = req.headers.get("x-share-id");
   if (shareId && shareId === session.share_id) return session;
@@ -205,8 +201,10 @@ async function sessionAccess(
 
 // ---- live sync ----
 let server: Server;
-function publish(shareId: string, msg: object) {
-  server?.publish(`session:${shareId}`, JSON.stringify(msg));
+// `src` is the writer's per-tab id (x-client-id header); clients ignore events
+// carrying their own id, so a tab never refetches in response to its own edit.
+function publishMsg(shareId: string, msg: object, src?: string | null) {
+  server?.publish(`session:${shareId}`, JSON.stringify(src ? { ...msg, src } : msg));
 }
 interface WsData {
   topic: string | null;
@@ -358,6 +356,9 @@ async function loadTypeChart(): Promise<unknown[]> {
 async function handleApi(req: Request, url: URL): Promise<Response> {
   const path = url.pathname;
   const method = req.method;
+  // Tag every publish from this request with the writer's tab id (see publishMsg).
+  const src = req.headers.get("x-client-id");
+  const publish = (shareId: string, msg: object) => publishMsg(shareId, msg, src);
   const body = async () => {
     try {
       return (await req.json()) as Record<string, unknown>;
@@ -417,11 +418,11 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
     const shareId = seg(3);
     const session = await getSessionByShareId(shareId);
     if (!session) return bad("not found", 404);
-    const access = await sessionAccess(req, session.id);
+    const access = await accessToSession(req, session);
 
     // GET meta + attempts (open to anyone who has the share id)
     if (path === `/api/sessions/${shareId}` && method === "GET") {
-      await touchSession(session.id);
+      touchSession(session.id).catch(() => {}); // fire-and-forget
       const user = await currentUser(req);
       return json({
         session,
@@ -460,7 +461,8 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
   if (path.startsWith("/api/runs/")) {
     const runId = numSeg(3);
     const tail = seg(4);
-    const session = await sessionAccess(req, await getRunSessionId(runId));
+    const ctx = await getRunContext(runId);
+    const session = await accessToSession(req, ctx?.session);
     if (tail === "routes") {
       if (method === "GET") {
         // viewing routes also requires access (the share id) now
@@ -505,9 +507,10 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
   // --- route rename / delete ---
   if (path.startsWith("/api/routes/") && (method === "PUT" || method === "DELETE")) {
     const id = numSeg(3);
-    const session = await sessionAccess(req, await getRouteSessionId(id));
+    const ctx = await getRouteContext(id);
+    const session = await accessToSession(req, ctx?.session);
     if (!session) return bad("no access", 403);
-    const runId = await getRouteRunId(id);
+    const runId = ctx!.runId;
     if (method === "PUT") {
       const b = await body();
       const name = String(b.name ?? "").trim();
@@ -524,9 +527,10 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
   // --- encounter update (live-synced, soullink-aware) ---
   if (path.startsWith("/api/encounters/") && method === "PUT") {
     const id = numSeg(3);
-    const session = await sessionAccess(req, await getEncounterSessionId(id));
+    const ctx = await getEncounterContext(id);
+    const session = await accessToSession(req, ctx?.session);
     if (!session) return bad("no access", 403);
-    const runId = await getEncounterRunId(id);
+    const runId = ctx!.runId;
     const b = await body();
     const fields: Parameters<typeof updateEncounter>[1] = {};
     if ("pokemon_id" in b)
@@ -542,7 +546,7 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
       else if (isStatus(b.status)) fields.status = b.status;
       else return bad("invalid status");
     }
-    const res = await updateEncounter(id, fields);
+    const res = await updateEncounter(id, fields, session.mode);
     if (!res) return bad("not found", 404);
     if (runId) publish(session.share_id, { type: "routes", runId });
     return json(res);
@@ -551,9 +555,10 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
   // --- level cap update / delete ---
   if (path.startsWith("/api/level-caps/") && (method === "PUT" || method === "DELETE")) {
     const id = numSeg(3);
-    const session = await sessionAccess(req, await getLevelCapSessionId(id));
+    const ctx = await getLevelCapContext(id);
+    const session = await accessToSession(req, ctx?.session);
     if (!session) return bad("no access", 403);
-    const runId = await getLevelCapRunId(id);
+    const runId = ctx!.runId;
     if (method === "PUT") {
       const b = await body();
       const fields: Parameters<typeof updateLevelCap>[1] = {};

@@ -1,15 +1,17 @@
 // Routes view: the encounter table (normal) / cards (soullink), the Pokémon
 // picker, status/nickname editing, drag-to-reorder, and encounter persistence.
 import {
+  $,
   el,
   input,
   iconBtn,
   toast,
   renderSprite,
   routesArea,
+  softDelete,
 } from "./dom.js";
 import { state, runHeaders } from "./state.js";
-import { api } from "./api.js";
+import { api, CLIENT_ID } from "./api.js";
 import {
   displayName,
   spriteUrl,
@@ -32,6 +34,9 @@ export async function loadRoutesData() {
     renderRoutes();
     return;
   }
+  // Skeleton while fetching — but only when there's nothing on screen yet
+  // (initial load / run switch), never over content during a live refresh.
+  if (!routesArea.querySelector("[data-route-id]")) renderSkeleton();
   try {
     state.routes = await api(`/api/runs/${state.activeRunId}/routes`, {
       headers: runHeaders(),
@@ -41,6 +46,17 @@ export async function loadRoutesData() {
     state.routes = [];
   }
   renderRoutes();
+}
+
+function renderSkeleton() {
+  routesArea.innerHTML = "";
+  const wrap = el("div", "skeleton-rows");
+  for (let i = 0; i < 4; i++) {
+    const row = el("div", "skeleton-row");
+    row.append(el("div", "sk sk-name"), el("div", "sk sk-sprite"), el("div", "sk sk-wide"));
+    wrap.appendChild(row);
+  }
+  routesArea.appendChild(wrap);
 }
 
 /** WS told us routes changed — refetch, but never clobber an in-progress edit. */
@@ -60,7 +76,16 @@ routesArea.addEventListener("focusout", () => {
   }, 120);
 });
 
+const REDUCED_MOTION = matchMedia("(prefers-reduced-motion: reduce)");
+
+/** Full re-render with a soft cross-fade where supported. */
 export function renderRoutes() {
+  if (document.startViewTransition && !REDUCED_MOTION.matches)
+    document.startViewTransition(paintRoutes);
+  else paintRoutes();
+}
+
+function paintRoutes() {
   routesArea.innerHTML = "";
   if (!state.session) return;
   if (state.session.mode === "soullink") {
@@ -82,7 +107,66 @@ export function renderRoutes() {
     routesArea.appendChild(wrap);
     enableDrag(tbody, "tr");
   }
+  renderRunStats();
   recomputeDupes();
+}
+
+/** Header chips summarizing the active run, computed from local state so they
+ *  update in the same paint as any encounter edit. */
+export function renderRunStats() {
+  const host = $("#run-stats");
+  if (!host) return;
+  const counts = { caught: 0, boxed: 0, fainted: 0, missed: 0, bro_failed: 0 };
+  for (const route of state.routes)
+    for (const e of route.encounters) if (e.status) counts[e.status]++;
+  host.innerHTML = "";
+  const chip = (status, always = false) => {
+    const n = counts[status];
+    if (!n && !always) return;
+    const c = el("span", "stat-chip");
+    c.dataset.status = status;
+    const dot = el("i", "stat-dot");
+    dot.style.background = STATUS_COLORS[status];
+    const label = el("span");
+    label.textContent = `${STATUS_LABELS[status]} ${n}`;
+    c.append(dot, label);
+    host.appendChild(c);
+  };
+  chip("caught", true);
+  chip("boxed");
+  chip("fainted");
+  chip("missed");
+  chip("bro_failed");
+  renderParty();
+}
+
+/** Compact sprite strip of the currently-alive team. */
+function renderParty() {
+  const host = $("#party-strip");
+  if (!host) return;
+  const alive = [];
+  for (const route of state.routes)
+    for (const e of route.encounters)
+      if (e.status === "caught" && e.pokemon_id) alive.push({ e, route });
+  host.hidden = !alive.length;
+  host.innerHTML = "";
+  if (!alive.length) return;
+  const label = el("span", "party-label");
+  label.textContent = `Team · ${alive.length}`;
+  const mons = el("div", "party-mons");
+  for (const { e, route } of alive) {
+    const box = el("div", "party-mon");
+    const img = document.createElement("img");
+    img.src = e.sprite_url || spriteUrl(e.pokemon_id);
+    img.alt = "";
+    img.loading = "lazy";
+    img.decoding = "async";
+    const who = state.session?.mode === "soullink" ? ` · ${playerLabel(e.slot)}` : "";
+    box.title = `${e.nickname || displayName(e.pokemon_name)} — ${route.name}${who}`;
+    box.appendChild(img);
+    mons.appendChild(box);
+  }
+  host.append(label, mons);
 }
 
 // ---- Drag-to-reorder ----
@@ -160,6 +244,7 @@ function rerenderRoute(routeId) {
       ? buildSoullinkCard(route)
       : buildNormalRow(route),
   );
+  renderRunStats();
   applyDupeBadges();
 }
 
@@ -188,7 +273,7 @@ function buildNormalRow(route) {
   nickTd.appendChild(nickInput(enc));
 
   const statusTd = el("td", "col-status");
-  statusTd.appendChild(statusSelect(enc));
+  statusTd.appendChild(statusControl(enc));
 
   const actionsTd = el("td", "col-actions");
   actionsTd.append(...encActions(enc), deleteRouteBtn(route));
@@ -223,7 +308,7 @@ function buildSoullinkCard(route) {
     top.append(box, buildEncounterPicker(enc, box));
 
     const statusRow = el("div", "enc-status-row");
-    statusRow.append(statusSelect(enc), ...encActions(enc));
+    statusRow.append(statusControl(enc), ...encActions(enc));
 
     panel.append(label, top, nickInput(enc), statusRow);
     body.appendChild(panel);
@@ -236,16 +321,20 @@ function routeNameInput(route) {
   const i = input(route.name, "Route name");
   i.classList.add("route-name");
   i.addEventListener("change", async () => {
+    const prev = route.name;
     const name = i.value.trim() || route.name;
     i.value = name;
+    route.name = name; // optimistic
     try {
       await api(`/api/routes/${route.id}`, {
         method: "PUT",
         body: JSON.stringify({ name }),
         headers: runHeaders(),
       });
-      route.name = name;
+      flashSaved(route.id);
     } catch (err) {
+      route.name = prev;
+      i.value = prev;
       toast(err.message);
     }
   });
@@ -262,25 +351,58 @@ function nickInput(enc) {
   return i;
 }
 
-function statusSelect(enc) {
-  const sel = el("select", "status");
-  sel.disabled = !enc;
+function statusOptions(enc) {
   const opts = [["", "—"], ...MANUAL_STATUSES.map((s) => [s, STATUS_LABELS[s]])];
   if (enc?.status === "bro_failed") opts.push(["bro_failed", STATUS_LABELS.bro_failed]);
-  for (const [v, l] of opts) {
-    const o = el("option");
-    o.value = v;
-    o.textContent = l;
-    o.style.color = STATUS_COLORS[v] || "var(--muted)";
-    o.style.backgroundColor = "var(--panel-2)";
-    sel.appendChild(o);
+  return opts;
+}
+
+/** Colored status pill: click opens a popup menu; ↑/↓ cycles directly. */
+function statusControl(enc) {
+  const btn = el("button", "status-pill");
+  btn.type = "button";
+  btn.disabled = !enc;
+  const cur = enc?.status || "";
+  btn.dataset.status = cur;
+  const dot = el("i", "stat-dot");
+  dot.style.background = STATUS_COLORS[cur] || "var(--muted)";
+  const label = el("span", "pill-label");
+  label.textContent = cur ? STATUS_LABELS[cur] : "—";
+  const caret = el("span", "pill-caret");
+  caret.textContent = "▾";
+  btn.append(dot, label, caret);
+  btn.title = "Status";
+  btn.addEventListener("click", () => openStatusMenu(btn, enc));
+  btn.addEventListener("keydown", (ev) => {
+    if (ev.key !== "ArrowDown" && ev.key !== "ArrowUp") return;
+    ev.preventDefault();
+    const opts = statusOptions(enc).map(([v]) => v);
+    const i = opts.indexOf(enc?.status || "");
+    const next = opts[(i + (ev.key === "ArrowDown" ? 1 : -1) + opts.length) % opts.length];
+    patchEncounter(enc, { status: next || null });
+  });
+  return btn;
+}
+
+function openStatusMenu(btn, enc) {
+  closeAllCombos();
+  const list = el("ul", "combo-list status-menu");
+  for (const [v, l] of statusOptions(enc)) {
+    const li = el("li", "combo-item" + ((enc?.status || "") === v ? " active" : ""));
+    const dot = el("i", "stat-dot");
+    dot.style.background = STATUS_COLORS[v] || "var(--muted)";
+    const name = el("span");
+    name.textContent = l;
+    li.append(dot, name);
+    li.addEventListener("mousedown", (ev) => {
+      ev.preventDefault();
+      closeAllCombos();
+      if ((enc?.status || "") !== v) patchEncounter(enc, { status: v || null });
+    });
+    list.appendChild(li);
   }
-  sel.value = enc?.status || "";
-  sel.dataset.status = enc?.status || "";
-  sel.addEventListener("change", () =>
-    patchEncounter(enc, { status: sel.value || null }),
-  );
-  return sel;
+  document.body.appendChild(list);
+  positionCombo(btn, list);
 }
 
 function encActions(enc) {
@@ -305,43 +427,107 @@ function encActions(enc) {
 
 function deleteRouteBtn(route) {
   const b = iconBtn("✕", "Delete route", "del");
-  b.addEventListener("click", async () => {
-    try {
-      await api(`/api/routes/${route.id}`, {
-        method: "DELETE",
-        headers: runHeaders(),
-      });
-      state.routes = state.routes.filter((r) => r.id !== route.id);
-      routesArea.querySelector(`[data-route-id="${route.id}"]`)?.remove();
-    } catch (err) {
-      toast(err.message);
-    }
+  b.addEventListener("click", () => {
+    const idx = state.routes.findIndex((r) => r.id === route.id);
+    if (idx < 0) return;
+    // Disappear instantly; the DELETE fires only after the undo window
+    // (keepalive so it still lands if the tab closes first).
+    state.routes.splice(idx, 1);
+    routesArea.querySelector(`[data-route-id="${route.id}"]`)?.remove();
+    renderRunStats();
+    softDelete({
+      label: `Deleted "${route.name}"`,
+      commit: () =>
+        fetch(`/api/routes/${route.id}`, {
+          method: "DELETE",
+          headers: { ...runHeaders(), "x-client-id": CLIENT_ID },
+          keepalive: true,
+        }),
+      restore: () => {
+        state.routes.splice(Math.min(idx, state.routes.length), 0, route);
+        renderRoutes();
+      },
+    });
   });
   return b;
 }
 
+const ENC_FIELDS = ["pokemon_id", "pokemon_name", "sprite_url", "nickname", "status"];
+const encEquals = (a, b) => a && b && ENC_FIELDS.every((k) => a[k] === b[k]);
+
+/** Optimistic update: apply locally + re-render immediately, send the PUT in
+ *  the background, reconcile with the server response, roll back on error. */
 export async function patchEncounter(enc, fields) {
   if (!enc) return;
+  const before = { ...enc };
+  Object.assign(enc, fields);
+
+  // Predict the soullink partner-status propagation the server will do, so
+  // the card updates in one paint instead of after the round trip.
+  let partner = null;
+  let partnerBefore = null;
+  if ("status" in fields && state.session?.mode === "soullink") {
+    const route = state.routes.find((r) => r.id === enc.route_id);
+    partner = route?.encounters.find((e) => e.slot !== enc.slot) || null;
+    const st = fields.status;
+    const ps =
+      st === "fainted" || st === "missed" ? "bro_failed" : st === "boxed" ? "boxed" : null;
+    if (partner && ps) {
+      partnerBefore = { ...partner };
+      partner.status = ps;
+    } else {
+      partner = null;
+    }
+  }
+  rerenderRoute(enc.route_id);
+  recomputeDupes(); // background — don't block the paint
+
   try {
     const res = await api(`/api/encounters/${enc.id}`, {
       method: "PUT",
       body: JSON.stringify(fields),
       headers: runHeaders(),
     });
+    // Only re-render if the server result differs from the optimistic state
+    // (it normally won't — this avoids stealing focus mid-edit).
+    const cur = state.routes
+      .find((r) => r.id === res.encounter.route_id)
+      ?.encounters.find((e) => e.id === res.encounter.id);
+    const clean =
+      encEquals(cur, res.encounter) && (!res.partner || encEquals(partner, res.partner));
     applyEncounter(res.encounter);
     if (res.partner) applyEncounter(res.partner);
-    rerenderRoute(enc.route_id);
-    await recomputeDupes();
+    if (!clean) {
+      rerenderRoute(res.encounter.route_id);
+      recomputeDupes();
+    }
+    flashSaved(enc.route_id);
   } catch (err) {
+    Object.assign(enc, before);
+    if (partner && partnerBefore) Object.assign(partner, partnerBefore);
+    rerenderRoute(enc.route_id);
+    recomputeDupes();
     toast(err.message);
   }
+}
+
+/** Brief green pulse on a route's row/card once its write is confirmed. */
+function flashSaved(routeId) {
+  const node = routesArea.querySelector(`[data-route-id="${routeId}"]`);
+  if (!node) return;
+  node.classList.remove("saved-flash");
+  void node.offsetWidth; // restart the animation
+  node.classList.add("saved-flash");
 }
 
 function applyEncounter(e) {
   const route = state.routes.find((r) => r.id === e.route_id);
   if (!route) return;
   const i = route.encounters.findIndex((x) => x.id === e.id);
-  if (i >= 0) route.encounters[i] = e;
+  // Merge in place — row controls hold references to these objects, and a
+  // replacement would leave them mutating a stale copy (breaking the next
+  // optimistic update).
+  if (i >= 0) Object.assign(route.encounters[i], e);
   else route.encounters.push(e);
 }
 
