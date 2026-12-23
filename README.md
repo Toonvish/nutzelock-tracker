@@ -43,46 +43,21 @@ The server binds `0.0.0.0` and serves three pages: `/login`, `/sessions` (your s
 Uses **libSQL** (`@libsql/client`) — SQLite-compatible. Two modes, chosen by env:
 
 - **Local (default):** a SQLite file at `data/nuzlocke.db` (override with `NUZLOCKE_DB`).
-- **Hosted:** set `TURSO_DATABASE_URL` (and `TURSO_AUTH_TOKEN`) to use a [Turso](https://turso.tech) database — durable and free, ideal for hosts with ephemeral disks like Render.
+- **Hosted:** set `TURSO_DATABASE_URL` (and `TURSO_AUTH_TOKEN`) to use a [Turso](https://turso.tech) database instead, for hosts without a persistent disk.
 
 Schema: `users` own `sessions`; a session has `runs` (attempts); each run has `routes` → `encounters` (one per slot; soullink uses slots 0 and 1) + `level_caps`. Tables auto-create on first run. Ownerless (guest) sessions are pruned after a year without access.
 
-## Deploy on Render
+## Deploy
 
-The server reads `PORT` from the environment and binds `0.0.0.0`, so it runs on Render's **free** plan as-is — and because data lives in Turso, no persistent disk is needed.
-
-**1. Create a free database (Turso):**
-
-```sh
-# https://docs.turso.tech/quickstart
-turso db create nuzlocke
-turso db show nuzlocke --url        # -> TURSO_DATABASE_URL  (libsql://…)
-turso db tokens create nuzlocke     # -> TURSO_AUTH_TOKEN
-```
-
-**2. Create the Render Web Service** (New → Web Service):
-
-| Field | Value |
-|---|---|
-| Build Command | `bun install && bun run build` |
-| Start Command | `bun run start` |
-| Runtime | **Bun** if offered, else **Node** (the committed `bun.lock` makes Render install Bun) |
-
-Then add `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`. (Render injects `PORT`; don't set it.) The app creates its tables automatically.
-
-**3. Set up Discord login.** At <https://discord.com/developers/applications> create an app, and under **OAuth2** add a redirect URL `https://<your-render-url>/auth/discord/callback` (and `http://localhost:3001/auth/discord/callback` for local dev). Then set env vars:
+Docker Compose on a VPS, behind toon-household's Caddy: see [docs/deployment.md](docs/deployment.md). Every push to `main` builds and publishes the image `ghcr.io/toonvish/nutzelock-tracker`.
 
 | Var | Value |
 |---|---|
-| `DISCORD_CLIENT_ID` / `DISCORD_CLIENT_SECRET` | from the Discord app's OAuth2 page |
-| `SESSION_SECRET` | any long random string (signs login cookies) |
-| `DISCORD_REDIRECT_URI` | *optional* — only if the auto-derived callback URL is wrong (e.g. behind extra proxies) |
-
-Guests can use the app without Discord configured; only the "Log in with Discord" button needs these.
-
-**One-click blueprint.** `render.yaml` encodes the service + all of the above (it prompts for the secrets and generates `SESSION_SECRET`). On Render: **New → Blueprint**, select the repo; edit `region` first if needed.
-
-**Docker (alternative).** Set the runtime to **Docker** to run on the official `oven/bun` image (`Dockerfile` included); pass the same two Turso env vars.
+| `SESSION_SECRET` | Long random string that signs the login cookies. Required once Discord login is configured. |
+| `DISCORD_CLIENT_ID` / `DISCORD_CLIENT_SECRET` | From <https://discord.com/developers/applications> → OAuth2, with the redirect URL `https://<hostname>/auth/discord/callback` (and `http://localhost:3001/auth/discord/callback` for local dev). Empty = guest sessions only. |
+| `DISCORD_REDIRECT_URI` | Optional; otherwise derived from the request's host. |
+| `TRUST_PROXY` | `1` behind a proxy that sets `X-Forwarded-For`; used for the limit on new guest sessions (30 per hour and address). |
+| `PORT`, `NUZLOCKE_DB` | Default to `3001` and `data/nuzlocke.db`. |
 
 ## Build a single binary
 

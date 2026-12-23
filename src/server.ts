@@ -16,6 +16,7 @@ import {
   listSessionsForUser,
   getSessionByShareId,
   createSession,
+  ping,
   updateSession,
   deleteSession,
   touchSession,
@@ -54,8 +55,8 @@ const COOKIE_DAYS = 60;
 // must have a real secret — otherwise anyone could forge an auth cookie. In a
 // guest-only / local-dev setup (no Discord) no cookies are issued, so a
 // throwaway per-process key is fine (and never a known constant).
-let SESSION_SECRET = process.env.SESSION_SECRET;
-if (!SESSION_SECRET) {
+let sessionSecret = process.env.SESSION_SECRET;
+if (!sessionSecret) {
   if (DISCORD_CLIENT_ID) {
     console.error(
       "FATAL: SESSION_SECRET is required when Discord login is configured.\n" +
@@ -63,11 +64,12 @@ if (!SESSION_SECRET) {
     );
     process.exit(1);
   }
-  SESSION_SECRET = `${crypto.randomUUID()}${crypto.randomUUID()}`;
+  sessionSecret = `${crypto.randomUUID()}${crypto.randomUUID()}`;
   console.warn(
     "⚠  SESSION_SECRET not set — using an ephemeral key (ok for guest-only / local dev).",
   );
 }
+const SESSION_SECRET: string = sessionSecret;
 
 const ASSETS: Record<string, { path: string; type: string }> = {
   "/app.js": { path: appJs, type: "text/javascript; charset=utf-8" },
@@ -204,7 +206,7 @@ async function accessToSession(
 }
 
 // ---- live sync ----
-let server: Server;
+let server: Server<WsData>;
 // `src` is the writer's per-tab id (x-client-id header); clients ignore events
 // carrying their own id, so a tab never refetches in response to its own edit.
 function publishMsg(shareId: string, msg: object, src?: string | null) {
@@ -213,6 +215,37 @@ function publishMsg(shareId: string, msg: object, src?: string | null) {
 interface WsData {
   topic: string | null;
 }
+
+// ---- guest rate limit ----
+// Anyone can create a guest session without logging in, and each one stays in the
+// database for a year. Cap creation per address; everything else is unlimited.
+const GUEST_LIMIT = 30;
+const GUEST_WINDOW_MS = 3600 * 1000;
+const guestCreates = new Map<string, { count: number; resetAt: number }>();
+
+// Behind a trusted proxy (TRUST_PROXY=1) the last X-Forwarded-For hop is the one
+// the proxy itself wrote; earlier hops are whatever the client sent.
+function clientIp(req: Request): string {
+  const hop =
+    process.env.TRUST_PROXY === "1"
+      ? req.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim()
+      : undefined;
+  return hop || server.requestIP(req)?.address || "unknown";
+}
+function guestCreateAllowed(req: Request): boolean {
+  const now = Date.now();
+  const ip = clientIp(req);
+  const entry = guestCreates.get(ip);
+  if (!entry || entry.resetAt <= now) {
+    guestCreates.set(ip, { count: 1, resetAt: now + GUEST_WINDOW_MS });
+    return true;
+  }
+  return ++entry.count <= GUEST_LIMIT;
+}
+setInterval(() => {
+  const now = Date.now();
+  for (const [ip, e] of guestCreates) if (e.resetAt <= now) guestCreates.delete(ip);
+}, GUEST_WINDOW_MS);
 
 // ---- Discord OAuth ----
 async function handleAuth(req: Request, url: URL): Promise<Response> {
@@ -406,6 +439,8 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
     if (!name) return bad("name required");
     const mode = isMode(b.mode) ? b.mode : "normal";
     const user = await currentUser(req);
+    if (!user && !guestCreateAllowed(req))
+      return bad("Too many new runs from this address. Try again in an hour.", 429);
     const session = await createSession({
       name,
       game: optStr(b.game),
@@ -600,6 +635,7 @@ function serveStatic(url: URL): Response {
 server = Bun.serve<WsData>({
   port: PORT,
   hostname: "0.0.0.0",
+  maxRequestBodySize: 1024 * 1024, // every request is a small JSON object
   async fetch(req, srv) {
     const url = new URL(req.url);
     if (url.pathname === "/ws") {
@@ -608,6 +644,10 @@ server = Bun.serve<WsData>({
         : new Response("websocket upgrade failed", { status: 400 });
     }
     try {
+      if (url.pathname === "/health") {
+        await ping(); // healthy means the database answers too
+        return json({ ok: true });
+      }
       if (url.pathname.startsWith("/api/")) return await handleApi(req, url);
       if (url.pathname.startsWith("/auth/")) return await handleAuth(req, url);
       return serveStatic(url);
@@ -636,7 +676,15 @@ server = Bun.serve<WsData>({
   },
 });
 
-// Periodically delete ownerless sessions untouched for 30 days.
+// `docker stop` sends SIGTERM, which PID 1 ignores without a handler. Let running
+// requests finish and close the live-sync sockets (clients reconnect on their own).
+for (const signal of ["SIGTERM", "SIGINT"] as const)
+  process.once(signal, async () => {
+    await Promise.race([server.stop(), Bun.sleep(3000)]);
+    process.exit(0);
+  });
+
+// Periodically delete ownerless sessions untouched for a year.
 cleanupGuestSessions().catch(() => {});
 setInterval(() => cleanupGuestSessions().catch(() => {}), 6 * 3600 * 1000);
 

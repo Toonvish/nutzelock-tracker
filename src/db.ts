@@ -55,6 +55,11 @@ async function exec(sql: string, args: any[] = []): Promise<void> {
   await client().execute({ sql, args });
 }
 
+/** Throws unless the database answers (health check). */
+export async function ping(): Promise<void> {
+  await one("SELECT 1 AS ok");
+}
+
 async function migrate(): Promise<void> {
   await client().executeMultiple(`
     CREATE TABLE IF NOT EXISTS users (

@@ -1,8 +1,13 @@
+.git
+.github
+.claude
 node_modules
 data
 dist
-.git
-.claude
+# Built inside the image; a stale local copy must never end up in it.
+public/app.js
+.env
+.env.*
 *.db
 *.db-*
-scratch_server.log
+*.md

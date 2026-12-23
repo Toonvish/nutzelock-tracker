@@ -1,0 +1,55 @@
+# Nuzlocke tracker: production stack on the VPS that also runs toon-household.
+#
+#   cd /opt/nuzlocke-tracker && docker compose pull && docker compose up -d
+#
+# Configuration lives in a `.env` next to this file (copy docker/env.example).
+#
+# There is no proxy here on purpose. toon-household's Caddy owns ports 80/443 on
+# this machine and terminates TLS for NUZLOCKE_HOSTNAME (toon-household ADR 0018).
+# This container only joins that stack's network, so toon-household has to be up
+# first (it creates the network).
+
+name: nuzlocke-tracker
+
+services:
+  # NOT `app`: compose registers the service name on every network it joins, and
+  # toon-household's own container already answers to `app` on the shared one.
+  nuzlocke:
+    image: ${NUZLOCKE_IMAGE:-ghcr.io/toonvish/nutzelock-tracker:latest}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: "3001"
+      NUZLOCKE_DB: /data/nuzlocke.db
+      SESSION_SECRET: ${SESSION_SECRET:?SESSION_SECRET is missing - see docker/env.example}
+      # Empty = no Discord login, guest sessions only.
+      DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:-}
+      DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:-}
+      # Caddy overwrites X-Forwarded-For, so the guest rate limit may trust it.
+      TRUST_PROXY: "1"
+    volumes:
+      - nuzlocke-data:/data
+    expose:
+      - "3001"
+    networks:
+      edge:
+        aliases: [nuzlocke]
+    mem_limit: ${NUZLOCKE_MEM_LIMIT:-256m}
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  edge:
+    external: true
+    # toon-household's compose project "toon-household" + its network "toon"
+    name: ${EDGE_NETWORK:-toon-household_toon}
+
+volumes:
+  nuzlocke-data:
