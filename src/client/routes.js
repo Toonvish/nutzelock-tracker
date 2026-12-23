@@ -4,6 +4,7 @@ import {
   $,
   el,
   input,
+  icon,
   iconBtn,
   toast,
   renderSprite,
@@ -42,7 +43,7 @@ export async function loadRoutesData() {
       headers: runHeaders(),
     });
   } catch (err) {
-    toast(err.message);
+    toast(err.message, "error");
     state.routes = [];
   }
   renderRoutes();
@@ -88,7 +89,11 @@ export function renderRoutes() {
 function paintRoutes() {
   routesArea.innerHTML = "";
   if (!state.session) return;
-  if (state.session.mode === "soullink") {
+  if (!state.routes.length) {
+    const empty = el("p", "empty-note");
+    empty.textContent = "No routes yet. Add the first place you can catch something.";
+    routesArea.appendChild(empty);
+  } else if (state.session.mode === "soullink") {
     const cards = el("div", "cards");
     for (const route of state.routes) cards.appendChild(buildSoullinkCard(route));
     routesArea.appendChild(cards);
@@ -120,6 +125,16 @@ export function renderRunStats() {
   for (const route of state.routes)
     for (const e of route.encounters) if (e.status) counts[e.status]++;
   host.innerHTML = "";
+  const bar = el("div", "tally");
+  for (const [status, n] of Object.entries(counts)) {
+    if (!n) continue;
+    const seg = el("i");
+    seg.style.flexGrow = n;
+    seg.style.background = STATUS_COLORS[status];
+    bar.appendChild(seg);
+  }
+  const chips = el("div", "stat-chips");
+  host.append(bar, chips);
   const chip = (status, always = false) => {
     const n = counts[status];
     if (!n && !always) return;
@@ -127,10 +142,12 @@ export function renderRunStats() {
     c.dataset.status = status;
     const dot = el("i", "stat-dot");
     dot.style.background = STATUS_COLORS[status];
+    const num = el("b");
+    num.textContent = n;
     const label = el("span");
-    label.textContent = `${STATUS_LABELS[status]} ${n}`;
-    c.append(dot, label);
-    host.appendChild(c);
+    label.textContent = STATUS_LABELS[status];
+    c.append(dot, num, label);
+    chips.appendChild(c);
   };
   chip("caught", true);
   chip("boxed");
@@ -151,20 +168,27 @@ function renderParty() {
   host.hidden = !alive.length;
   host.innerHTML = "";
   if (!alive.length) return;
-  const label = el("span", "party-label");
-  label.textContent = `Team · ${alive.length}`;
+  const label = el("h2", "party-label");
+  label.textContent = "Team";
+  const count = el("span");
+  count.textContent = alive.length;
+  label.appendChild(count);
   const mons = el("div", "party-mons");
   for (const { e, route } of alive) {
-    const box = el("div", "party-mon");
+    const item = el("div", "party-mon");
+    const box = el("div", "mon");
+    const name = el("span", "party-name");
+    name.textContent = e.nickname || displayName(e.pokemon_name);
     const img = document.createElement("img");
     img.src = e.sprite_url || spriteUrl(e.pokemon_id);
     img.alt = "";
     img.loading = "lazy";
     img.decoding = "async";
     const who = state.session?.mode === "soullink" ? ` · ${playerLabel(e.slot)}` : "";
-    box.title = `${e.nickname || displayName(e.pokemon_name)} — ${route.name}${who}`;
+    item.title = `${e.nickname || displayName(e.pokemon_name)} — ${route.name}${who}`;
     box.appendChild(img);
-    mons.appendChild(box);
+    item.append(box, name);
+    mons.appendChild(item);
   }
   host.append(label, mons);
 }
@@ -172,7 +196,7 @@ function renderParty() {
 // ---- Drag-to-reorder ----
 function dragHandle() {
   const h = el("span", "drag-handle");
-  h.textContent = "⠿";
+  h.appendChild(icon("grip"));
   h.title = "Drag to reorder";
   h.draggable = true;
   h.addEventListener("dragstart", (e) => {
@@ -230,7 +254,7 @@ async function persistOrder() {
       headers: runHeaders(),
     });
   } catch (err) {
-    toast(err.message);
+    toast(err.message, "error");
     loadRoutesData();
   }
 }
@@ -294,6 +318,7 @@ function buildSoullinkCard(route) {
 
   const body = el("div", "card-body");
   for (const slot of [0, 1]) {
+    if (slot === 1) body.appendChild(linkNode(route));
     const enc = route.encounters.find((e) => e.slot === slot);
     const panel = el("div", "enc-panel");
     if (enc?.status) panel.dataset.status = enc.status;
@@ -302,24 +327,37 @@ function buildSoullinkCard(route) {
     label.textContent = playerLabel(slot);
 
     const top = el("div", "enc-top");
+    const fields = el("div", "enc-fields");
     const box = el("div", "sprite-box");
     if (enc) box.dataset.encId = enc.id;
     renderSprite(box, enc?.sprite_url);
-    top.append(box, buildEncounterPicker(enc, box));
+    fields.append(buildEncounterPicker(enc, box), nickInput(enc));
+    top.append(box, fields);
 
     const statusRow = el("div", "enc-status-row");
     statusRow.append(statusControl(enc), ...encActions(enc));
 
-    panel.append(label, top, nickInput(enc), statusRow);
+    panel.append(label, top, statusRow);
     body.appendChild(panel);
   }
   card.appendChild(body);
   return card;
 }
 
+/** The chain between two linked encounters; broken once either side is lost. */
+function linkNode(route) {
+  const lost = route.encounters.some((e) =>
+    ["fainted", "missed", "bro_failed"].includes(e.status),
+  );
+  const node = el("div", "link-node" + (lost ? " broken" : ""));
+  node.appendChild(icon(lost ? "unlink" : "link"));
+  return node;
+}
+
 function routeNameInput(route) {
   const i = input(route.name, "Route name");
   i.classList.add("route-name");
+  i.setAttribute("aria-label", "Route name");
   i.addEventListener("change", async () => {
     const prev = route.name;
     const name = i.value.trim() || route.name;
@@ -335,7 +373,7 @@ function routeNameInput(route) {
     } catch (err) {
       route.name = prev;
       i.value = prev;
-      toast(err.message);
+      toast(err.message, "error");
     }
   });
   return i;
@@ -344,6 +382,7 @@ function routeNameInput(route) {
 function nickInput(enc) {
   const i = input(enc?.nickname || "", "Nickname");
   i.classList.add("nick");
+  i.setAttribute("aria-label", "Nickname");
   i.disabled = !enc;
   i.addEventListener("change", () =>
     patchEncounter(enc, { nickname: i.value.trim() || null }),
@@ -368,10 +407,9 @@ function statusControl(enc) {
   dot.style.background = STATUS_COLORS[cur] || "var(--muted)";
   const label = el("span", "pill-label");
   label.textContent = cur ? STATUS_LABELS[cur] : "—";
-  const caret = el("span", "pill-caret");
-  caret.textContent = "▾";
-  btn.append(dot, label, caret);
+  btn.append(dot, label, icon("chevron"));
   btn.title = "Status";
+  btn.setAttribute("aria-label", `Status: ${cur ? STATUS_LABELS[cur] : "none"}`);
   btn.addEventListener("click", () => openStatusMenu(btn, enc));
   btn.addEventListener("keydown", (ev) => {
     if (ev.key !== "ArrowDown" && ev.key !== "ArrowUp") return;
@@ -407,10 +445,10 @@ function openStatusMenu(btn, enc) {
 
 function encActions(enc) {
   const has = !!enc?.pokemon_id;
-  const infoBtn = iconBtn("ℹ️", "Base stats & abilities");
+  const infoBtn = iconBtn("info", "Base stats & abilities");
   infoBtn.disabled = !has;
   infoBtn.addEventListener("click", () => showInfo(enc));
-  const evolveBtn = iconBtn("🧬", "Evolve");
+  const evolveBtn = iconBtn("evolve", "Evolve");
   evolveBtn.disabled = !has;
   evolveBtn.addEventListener("click", () => evolve(enc));
   // No evolution data on hand at render time — check async and disable if the
@@ -426,15 +464,17 @@ function encActions(enc) {
 }
 
 function deleteRouteBtn(route) {
-  const b = iconBtn("✕", "Delete route", "del");
+  const b = iconBtn("trash", "Delete route", "del");
   b.addEventListener("click", () => {
     const idx = state.routes.findIndex((r) => r.id === route.id);
     if (idx < 0) return;
     // Disappear instantly; the DELETE fires only after the undo window
     // (keepalive so it still lands if the tab closes first).
     state.routes.splice(idx, 1);
-    routesArea.querySelector(`[data-route-id="${route.id}"]`)?.remove();
-    renderRunStats();
+    if (state.routes.length) {
+      routesArea.querySelector(`[data-route-id="${route.id}"]`)?.remove();
+      renderRunStats();
+    } else renderRoutes(); // shows the empty note
     softDelete({
       label: `Deleted "${route.name}"`,
       commit: () =>
@@ -507,7 +547,7 @@ export async function patchEncounter(enc, fields) {
     if (partner && partnerBefore) Object.assign(partner, partnerBefore);
     rerenderRoute(enc.route_id);
     recomputeDupes();
-    toast(err.message);
+    toast(err.message, "error");
   }
 }
 
@@ -535,6 +575,7 @@ function applyEncounter(e) {
 function buildEncounterPicker(enc, spriteBox) {
   const wrap = el("div", "combo");
   const inp = input(enc?.pokemon_name ? displayName(enc.pokemon_name) : "", "Pick or type…");
+  inp.setAttribute("aria-label", "Pokémon");
   inp.disabled = !enc;
   wrap.appendChild(inp);
 
@@ -580,7 +621,8 @@ function buildEncounterPicker(enc, spriteBox) {
       if (info) {
         const who = state.session?.mode === "soullink" ? ` (${playerLabel(info.slot)})` : "";
         toast(
-          `⚠️ Dupe! ${entry.display}'s evolution line is already an encounter on ${info.routeName}${who}.`,
+          `Dupe! ${entry.display}'s evolution line is already an encounter on ${info.routeName}${who}.`,
+          "warn",
         );
       }
     }

@@ -11,6 +11,7 @@ import { setupTypeChart } from "./typechart.js";
 import { setupMatchup } from "./matchup.js";
 import { setupAbilities } from "./abilities.js";
 import { setupGenSelect } from "./gen.js";
+import { setupTheme } from "./theme.js";
 import {
   route,
   nav,
@@ -23,13 +24,15 @@ import {
 window.addEventListener("popstate", route);
 document.addEventListener("click", (e) => {
   const a = e.target.closest("a[data-link]");
-  if (a) {
+  if (a && !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)) {
     e.preventDefault();
     nav(a.getAttribute("href"));
   }
 });
 
 // ---- Static event wiring (elements exist in the DOM from the start) ----
+for (const img of document.querySelectorAll(".login-scene img"))
+  img.addEventListener("error", () => (img.hidden = true));
 $("#guest-btn").addEventListener("click", openNewSessionModal);
 $("#new-session-btn").addEventListener("click", openNewSessionModal);
 $("#logout-btn").addEventListener("click", async () => {
@@ -71,7 +74,7 @@ $("#new-run-btn").addEventListener("click", async () => {
     loadCaps();
     toast(`Started run #${run.run_number}.`);
   } catch (err) {
-    toast(err.message);
+    toast(err.message, "error");
   }
 });
 
@@ -101,7 +104,7 @@ $("#delete-session-btn").addEventListener("click", async () => {
     });
     nav(state.me ? "/sessions" : "/login");
   } catch (err) {
-    toast(err.message);
+    toast(err.message, "error");
   }
 });
 
@@ -126,7 +129,7 @@ $("#add-cap-form").addEventListener("submit", async (e) => {
     lvEl.value = "";
     nameEl.focus();
   } catch (err) {
-    toast(err.message);
+    toast(err.message, "error");
   }
 });
 
@@ -146,10 +149,11 @@ $("#add-route-form").addEventListener("submit", async (e) => {
     inp.value = "";
     inp.focus();
   } catch (err) {
-    toast(err.message);
+    toast(err.message, "error");
   }
 });
 
+setupTheme();
 setupGenSelect();
 setupTypeChart();
 setupMatchup();

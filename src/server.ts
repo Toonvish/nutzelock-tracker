@@ -42,6 +42,8 @@ import indexHtml from "../public/index.html" with { type: "file" };
 import appJs from "../public/app.js" with { type: "file" };
 import stylesCss from "../public/styles.css" with { type: "file" };
 import faviconSvg from "../public/favicon.svg" with { type: "file" };
+import figtreeFont from "../public/fonts/figtree.woff2" with { type: "file" };
+import gabaritoFont from "../public/fonts/gabarito.woff2" with { type: "file" };
 
 const PORT = Number(process.env.PORT ?? 3001);
 const DISCORD_CLIENT_ID = process.env.DISCORD_CLIENT_ID;
@@ -71,6 +73,8 @@ const ASSETS: Record<string, { path: string; type: string }> = {
   "/app.js": { path: appJs, type: "text/javascript; charset=utf-8" },
   "/styles.css": { path: stylesCss, type: "text/css; charset=utf-8" },
   "/favicon.svg": { path: faviconSvg, type: "image/svg+xml" },
+  "/fonts/figtree.woff2": { path: figtreeFont, type: "font/woff2" },
+  "/fonts/gabarito.woff2": { path: gabaritoFont, type: "font/woff2" },
 };
 
 // ---- cache-busting ----
@@ -588,7 +592,8 @@ function serveStatic(url: URL): Response {
     return new Response(INDEX_HTML, { headers: HTML_HEADERS });
   const asset = ASSETS[p];
   const headers: Record<string, string> = { "content-type": asset.type };
-  if (p === "/app.js" || p === "/styles.css") headers["cache-control"] = IMMUTABLE;
+  if (p === "/app.js" || p === "/styles.css" || p.startsWith("/fonts/"))
+    headers["cache-control"] = IMMUTABLE;
   return new Response(Bun.file(asset.path), { headers });
 }
 

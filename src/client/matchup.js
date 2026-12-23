@@ -1,6 +1,6 @@
 // Type matchup calculator: pick a Pokémon (or two types) → effectiveness chips.
 import { $, el, capitalize, openToolModal } from "./dom.js";
-import { TYPE_NAMES, TYPE_COLORS, MULT_LABEL } from "./constants.js";
+import { TYPE_NAMES, TYPE_COLORS, MULT_LABEL, typeInk } from "./constants.js";
 import { input } from "./dom.js";
 import { spriteUrl, filterPokedex, getPokemonDetail } from "./pokedex.js";
 import { closeAllCombos, positionCombo } from "./combo.js";
@@ -10,6 +10,7 @@ import { getGen, onGenChange } from "./gen.js";
 function buildMatchupPicker(onPick) {
   const wrap = el("div", "combo");
   const inp = input("", "Search a Pokémon…");
+  inp.setAttribute("aria-label", "Pokémon");
   wrap.appendChild(inp);
   let list = null;
   let filtered = [];
@@ -117,6 +118,7 @@ function renderMatchup(container, chart, t1, t2) {
       const chip = el("span", "mu-chip");
       chip.textContent = capitalize(r.atk);
       chip.style.background = TYPE_COLORS[r.atk];
+      chip.style.color = typeInk(r.atk);
       chip.title = `${capitalize(r.atk)}: ${MULT_LABEL[r.m]}`;
       chips.appendChild(chip);
     }
@@ -127,8 +129,8 @@ function renderMatchup(container, chart, t1, t2) {
 }
 
 function colorTypeSelect(sel) {
-  sel.style.color = sel.value ? TYPE_COLORS[sel.value] : "var(--muted)";
-  sel.style.fontWeight = "600";
+  // Drawn as a swatch: several type colors are unreadable as text.
+  sel.style.setProperty("--type", sel.value ? TYPE_COLORS[sel.value] : "var(--line-strong)");
 }
 
 export function setupMatchup() {
@@ -142,8 +144,6 @@ export function setupMatchup() {
     const o = el("option");
     o.value = value;
     o.textContent = label;
-    o.style.color = value ? TYPE_COLORS[value] : "var(--muted)";
-    o.style.backgroundColor = "var(--panel-2)";
     return o;
   };
 

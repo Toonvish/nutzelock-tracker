@@ -29,7 +29,7 @@ export async function showInfo(enc) {
     const box = el("div", "sprite-box");
     renderSprite(box, spriteUrl(detail.id));
     const titleWrap = el("div");
-    const title = el("h3");
+    const title = el("h2");
     title.textContent =
       displayName(detail.name) + (enc.nickname ? ` "${enc.nickname}"` : "");
     const dex = el("p", "muted");
@@ -52,7 +52,7 @@ export async function showInfo(enc) {
       statsWrap.appendChild(row);
     }
 
-    const abHead = el("h4");
+    const abHead = el("h3");
     abHead.textContent = "Abilities";
     const abList = el("div", "abilities");
     for (const a of abilities) {
@@ -85,7 +85,7 @@ export async function evolve(enc) {
     if (opts.length === 1) return applyEvolution(enc, opts[0]);
 
     const content = el("div", "evolve");
-    const h = el("h3");
+    const h = el("h2");
     h.textContent = `Evolve ${displayName(enc.pokemon_name)} into…`;
     const grid = el("div", "evolve-options");
     for (const o of opts) {
@@ -105,7 +105,7 @@ export async function evolve(enc) {
     content.append(h, grid);
     openModal(content);
   } catch {
-    toast("Couldn't load evolution data.");
+    toast("Couldn't load evolution data.", "error");
   }
 }
 

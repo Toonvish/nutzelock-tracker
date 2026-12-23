@@ -49,7 +49,7 @@ export async function loadPokedex() {
         );
       localStorage.setItem(POKEDEX_KEY, JSON.stringify(entries));
     } catch {
-      toast("Could not reach PokeAPI — you can still type names manually.");
+      toast("Could not reach PokeAPI — you can still type names manually.", "error");
       entries = [];
     }
   }

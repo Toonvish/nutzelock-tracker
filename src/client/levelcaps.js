@@ -1,5 +1,5 @@
 // Level caps (gym leaders, Elite Four, …) for the active run.
-import { $, el, toast, softDelete } from "./dom.js";
+import { $, el, icon, iconBtn, toast, softDelete } from "./dom.js";
 import { api, CLIENT_ID } from "./api.js";
 import { state, runHeaders } from "./state.js";
 
@@ -24,28 +24,28 @@ export function renderCaps() {
     list.appendChild(empty);
     return;
   }
-  for (const cap of state.levelCaps) list.appendChild(buildCapChip(cap));
+  const next = state.levelCaps.find((c) => !c.cleared);
+  for (const cap of state.levelCaps) list.appendChild(buildCapRow(cap, cap === next));
 }
 
-function buildCapChip(cap) {
-  const chip = el("div", "cap-chip" + (cap.cleared ? " cleared" : ""));
+function buildCapRow(cap, isNext) {
+  const row = el("div", "cap" + (cap.cleared ? " cleared" : "") + (isNext ? " next" : ""));
+  const toggle = el("button", "cap-toggle");
+  toggle.type = "button";
+  toggle.setAttribute("aria-pressed", String(!!cap.cleared));
+  const mark = el("span", "cap-mark");
+  mark.appendChild(icon("check"));
   const name = el("span", "cap-name");
   name.textContent = cap.name;
   const lv = el("span", "cap-lv");
   lv.textContent = cap.level != null ? `Lv ${cap.level}` : "—";
-  chip.append(name, lv);
-  const del = el("button", "cap-del");
-  del.type = "button";
-  del.textContent = "×";
-  del.title = "Remove";
-  del.addEventListener("click", (e) => {
-    e.stopPropagation();
-    deleteCap(cap);
-  });
-  chip.append(del);
-  chip.title = cap.cleared ? "Cleared — click to unmark" : "Click to mark cleared";
-  chip.addEventListener("click", () => toggleCap(cap));
-  return chip;
+  toggle.append(mark, name, lv);
+  toggle.title = cap.cleared ? "Cleared — click to unmark" : "Click to mark cleared";
+  toggle.addEventListener("click", () => toggleCap(cap));
+  const del = iconBtn("x", "Remove", "del");
+  del.addEventListener("click", () => deleteCap(cap));
+  row.append(toggle, del);
+  return row;
 }
 
 async function toggleCap(cap) {
@@ -62,7 +62,7 @@ async function toggleCap(cap) {
   } catch (err) {
     cap.cleared = prev;
     renderCaps();
-    toast(err.message);
+    toast(err.message, "error");
   }
 }
 

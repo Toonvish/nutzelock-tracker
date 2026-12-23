@@ -71,6 +71,7 @@ export function setupAbilities() {
 
   const wrap = el("div", "combo");
   const inp = input("", "Search an ability…");
+  inp.setAttribute("aria-label", "Ability");
   wrap.appendChild(inp);
   host.appendChild(wrap);
 
@@ -121,7 +122,7 @@ export function setupAbilities() {
       const info = await getAbilityInfo(name);
       result.innerHTML = "";
       const head = el("div", "ability-head");
-      const title = el("h4", "ability-title");
+      const title = el("h3", "ability-title");
       title.textContent = info.display;
       head.appendChild(title);
       if (info.generation) {
@@ -147,7 +148,7 @@ export function setupAbilities() {
     try {
       await loadAbilities();
     } catch {
-      toast("Could not load abilities from PokeAPI.");
+      toast("Could not load abilities from PokeAPI.", "error");
     }
   };
 

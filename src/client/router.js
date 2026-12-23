@@ -1,6 +1,6 @@
 // History router, the three views (login / sessions / session), the session
 // header + attempt switcher, the new-session modal, and the live-sync socket.
-import { $, el, toast, closeModal, openModal } from "./dom.js";
+import { $, el, icon, toast, closeModal, openModal } from "./dom.js";
 import { api, CLIENT_ID } from "./api.js";
 import { state, runHeaders } from "./state.js";
 import { loadRoutesData, refreshRoutes } from "./routes.js";
@@ -12,7 +12,9 @@ let attempts = []; // RunSummary[] of the current session
 // ---- Live sync (WebSocket) ----
 function setSync(on) {
   const d = $("#sync-dot");
-  if (d) d.classList.toggle("on", on);
+  if (!d) return;
+  d.classList.toggle("on", on);
+  $("#sync-label").textContent = on ? "Live" : "Reconnecting";
 }
 export function watchSession() {
   if (ws && ws.readyState === 1 && state.shareId)
@@ -47,6 +49,7 @@ export function connectWS() {
 // ---- Router & pages ----
 function showView(id) {
   for (const v of document.querySelectorAll(".page")) v.hidden = v.id !== id;
+  document.body.dataset.view = id; // the top bar shows per-view controls
 }
 export function nav(path) {
   history.pushState({}, "", path);
@@ -89,8 +92,16 @@ async function showSessions() {
     const list = await api("/api/sessions");
     renderSessions(list);
   } catch (err) {
-    toast(err.message);
+    toast(err.message, "error");
   }
+}
+
+function soullinkTag(text) {
+  const tag = el("span", "tag");
+  const label = el("span");
+  label.textContent = text;
+  tag.append(icon("link"), label);
+  return tag;
 }
 
 function renderSessions(list) {
@@ -98,15 +109,19 @@ function renderSessions(list) {
   ul.innerHTML = "";
   $("#sessions-empty").hidden = list.length > 0;
   for (const s of list) {
-    const li = el("li", "session-item");
+    const li = el("li");
+    const card = el("a", "session-item");
+    card.href = `/s/${s.share_id}`;
+    card.dataset.link = ""; // handled by the global SPA link listener
     const name = el("div", "s-name");
-    name.textContent = (s.mode === "soullink" ? "🔗 " : "") + s.name;
+    name.textContent = s.name;
     const meta = el("div", "s-meta muted");
     meta.textContent =
       `${s.run_count} run${s.run_count === 1 ? "" : "s"}` +
       (s.game ? ` · ${s.game}` : "");
-    li.append(name, meta);
-    li.addEventListener("click", () => nav(`/s/${s.share_id}`));
+    card.append(name, meta);
+    if (s.mode === "soullink") card.appendChild(soullinkTag("Soullink"));
+    li.appendChild(card);
     ul.appendChild(li);
   }
 }
@@ -117,7 +132,7 @@ async function openSession(sid) {
   try {
     data = await api(`/api/sessions/${sid}`);
   } catch {
-    toast("That run could not be found.");
+    toast("That run could not be found.", "error");
     return nav(state.me ? "/sessions" : "/login");
   }
   state.session = data.session;
@@ -150,13 +165,19 @@ export async function reloadAttempts() {
 
 export function renderSessionHeader() {
   $("#run-title").textContent = state.session.name;
-  const parts = [];
+  const sub = $("#run-subtitle");
+  sub.innerHTML = "";
   if (state.session.mode === "soullink")
-    parts.push(
-      `🔗 Soullink · ${state.session.player1 || "Player 1"} & ${state.session.player2 || "Player 2"}`,
+    sub.appendChild(
+      soullinkTag(
+        `Soullink · ${state.session.player1 || "Player 1"} & ${state.session.player2 || "Player 2"}`,
+      ),
     );
-  if (state.session.game) parts.push(state.session.game);
-  $("#run-subtitle").textContent = parts.join(" · ");
+  if (state.session.game) {
+    const game = el("span");
+    game.textContent = state.session.game;
+    sub.appendChild(game);
+  }
 
   const sel = $("#attempt-select");
   sel.innerHTML = "";
@@ -173,13 +194,13 @@ export function renderSessionHeader() {
 export function openNewSessionModal() {
   const form = el("form", "run-form");
   form.innerHTML = `
-    <h3>New session</h3>
+    <h2>New session</h2>
     <label>Name<input name="name" autocomplete="off" required></label>
     <label>Game <span class="muted">(optional)</span><input name="game" autocomplete="off"></label>
     <fieldset class="mode-field">
       <legend>Mode</legend>
-      <label class="radio"><input type="radio" name="mode" value="normal" checked> Normal (solo)</label>
-      <label class="radio"><input type="radio" name="mode" value="soullink"> 🔗 Soullink (2 players, linked)</label>
+      <label class="radio"><input type="radio" name="mode" value="normal" checked><span><b>Normal</b><small>Solo run</small></span></label>
+      <label class="radio"><input type="radio" name="mode" value="soullink"><span><b>Soullink</b><small>2 players, linked</small></span></label>
     </fieldset>
     <div class="soullink-fields" hidden>
       <label>Player 1<input name="player1" placeholder="Player 1" autocomplete="off"></label>
@@ -212,7 +233,7 @@ export function openNewSessionModal() {
       closeModal();
       nav(`/s/${s.share_id}`);
     } catch (err) {
-      toast(err.message);
+      toast(err.message, "error");
     }
   });
   openModal(form);

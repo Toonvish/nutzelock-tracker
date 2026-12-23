@@ -2,7 +2,7 @@
 // from our own cached /api/typechart endpoint (one request, not 18 to PokeAPI).
 import { $, el, capitalize, openToolModal } from "./dom.js";
 import { api } from "./api.js";
-import { GEN_ORDER, TYPE_COLORS } from "./constants.js";
+import { GEN_ORDER, TYPE_COLORS, typeInk } from "./constants.js";
 import { getGen, onGenChange } from "./gen.js";
 
 const MULT_TEXT = { 2: "2×", 1: "1×", 0.5: "½×", 0: "0×" };
@@ -60,6 +60,7 @@ function renderTypeGrid(container, genNum) {
     const th = el("th", "tc-head");
     th.textContent = capitalize(d);
     th.style.background = TYPE_COLORS[d];
+    th.style.color = typeInk(d);
     th.title = capitalize(d);
     htr.appendChild(th);
   }
@@ -72,6 +73,7 @@ function renderTypeGrid(container, genNum) {
     const rh = el("th", "tc-row");
     rh.textContent = capitalize(a);
     rh.style.background = TYPE_COLORS[a];
+    rh.style.color = typeInk(a);
     rh.title = capitalize(a);
     tr.appendChild(rh);
     for (const d of types) {

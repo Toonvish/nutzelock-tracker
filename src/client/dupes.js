@@ -1,5 +1,5 @@
 // Dupes clause: warn when an evolution line is already an encounter elsewhere.
-import { el, routesArea } from "./dom.js";
+import { el, icon, routesArea } from "./dom.js";
 import { getFamilyKey } from "./pokedex.js";
 import { state } from "./state.js";
 
@@ -47,7 +47,7 @@ export function applyDupeBadges() {
     if (!info) continue;
     box.classList.add("has-dupe");
     const badge = el("span", "dupe-badge");
-    badge.textContent = "⚠";
+    badge.appendChild(icon("warn"));
     const who = state.session?.mode === "soullink" ? ` (${playerLabel(info.slot)})` : "";
     badge.title = `Dupe — this evolution line is already an encounter on ${info.routeName}${who}`;
     box.appendChild(badge);

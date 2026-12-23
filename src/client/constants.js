@@ -9,10 +9,10 @@ export const STATUS_LABELS = {
   bro_failed: "Bro failed",
 };
 export const STATUS_COLORS = {
-  caught: "var(--green)",
-  boxed: "var(--blue)",
-  fainted: "var(--red)",
-  missed: "var(--gray)",
+  caught: "var(--alive)",
+  boxed: "var(--boxed)",
+  fainted: "var(--fainted)",
+  missed: "var(--missed)",
   bro_failed: "var(--bro)",
 };
 export const TYPE_NAMES = [
@@ -33,6 +33,14 @@ export const TYPE_COLORS = {
   rock: "#afa981", ghost: "#704170", dragon: "#5060e1", dark: "#624d4e",
   steel: "#60a1b8", fairy: "#ef70ef",
 };
+/** Readable text color (near-black or white) on a type's background color. */
+export function typeInk(type) {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(TYPE_COLORS[type].slice(i, i + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.18 ? "#10150f" : "#ffffff";
+}
 export const POKEDEX_KEY = "nuzlocke.pokedex.v3";
 export const POKEAPI = "https://pokeapi.co/api/v2";
 export const POKEAPI_LIST = `${POKEAPI}/pokemon?limit=100000`;

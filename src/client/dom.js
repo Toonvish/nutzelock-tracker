@@ -20,19 +20,35 @@ export function input(value, placeholder) {
   return i;
 }
 
-export function iconBtn(label, title, cls) {
+/** An icon from the SVG sprite in index.html. */
+export function icon(name) {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("class", "icon");
+  svg.setAttribute("aria-hidden", "true");
+  const use = document.createElementNS(NS, "use");
+  use.setAttribute("href", `#i-${name}`);
+  svg.appendChild(use);
+  return svg;
+}
+
+export function iconBtn(iconName, title, cls) {
   const b = el("button", "icon-btn" + (cls ? ` ${cls}` : ""));
-  b.textContent = label;
+  b.appendChild(icon(iconName));
   b.title = title;
+  b.setAttribute("aria-label", title);
   b.type = "button";
   return b;
 }
 
-export function toast(msg) {
-  const node = document.createElement("div");
-  node.className = "toast";
-  node.textContent = msg;
-  document.body.appendChild(node);
+/** kind: "" (neutral), "error" or "warn". */
+export function toast(msg, kind = "") {
+  const node = el("div", "toast" + (kind ? ` ${kind}` : ""));
+  if (kind) node.appendChild(icon("warn"));
+  const text = el("span");
+  text.textContent = msg;
+  node.appendChild(text);
+  $("#toasts").appendChild(node);
   setTimeout(() => node.remove(), 3200);
 }
 
@@ -45,7 +61,7 @@ export function toastAction(msg, actionLabel, onAction, ms = 5000) {
   btn.type = "button";
   btn.textContent = actionLabel;
   node.append(text, btn);
-  document.body.appendChild(node);
+  $("#toasts").appendChild(node);
   const timer = setTimeout(() => node.remove(), ms);
   const dismiss = () => {
     clearTimeout(timer);
@@ -126,11 +142,19 @@ export function renderSprite(box, url) {
 
 // ---- Modal ----
 let onCloseCb = null;
+let returnFocus = null;
 function escClose(e) {
-  if (e.key === "Escape") closeModal();
+  if (e.key !== "Escape") return;
+  // Only keyboard dismissal restores focus: a focused routes control holds
+  // back live-sync refreshes, so a mouse close must not put focus back there.
+  const target = returnFocus;
+  closeModal();
+  if (target?.isConnected) target.focus();
 }
 export function closeModal() {
   document.querySelector(".modal-overlay")?.remove();
+  $("#app").inert = false;
+  returnFocus = null;
   document.removeEventListener("keydown", escClose);
   const cb = onCloseCb;
   onCloseCb = null;
@@ -139,9 +163,13 @@ export function closeModal() {
 export function openModal(contentNode, { onClose } = {}) {
   closeModal();
   onCloseCb = onClose || null;
+  returnFocus = document.activeElement;
   const overlay = el("div", "modal-overlay");
   const modal = el("div", "modal");
-  const close = iconBtn("✕", "Close", "del");
+  modal.setAttribute("role", "dialog");
+  modal.setAttribute("aria-modal", "true");
+  modal.tabIndex = -1;
+  const close = iconBtn("x", "Close");
   close.classList.add("modal-close");
   close.addEventListener("click", closeModal);
   modal.append(close, contentNode);
@@ -151,6 +179,8 @@ export function openModal(contentNode, { onClose } = {}) {
   });
   document.body.appendChild(overlay);
   document.addEventListener("keydown", escClose);
+  $("#app").inert = true;
+  modal.focus({ preventScroll: true });
   return modal;
 }
 
@@ -172,7 +202,7 @@ export function confirmModal({
     };
 
     const content = el("div", "confirm");
-    const h = el("h3");
+    const h = el("h2");
     h.textContent = title;
     const p = el("p", "confirm-msg");
     p.textContent = message;
@@ -180,7 +210,7 @@ export function confirmModal({
     const cancel = el("button", "btn");
     cancel.type = "button";
     cancel.textContent = cancelLabel;
-    const ok = el("button", "btn " + (danger ? "danger" : "primary"));
+    const ok = el("button", "btn primary" + (danger ? " danger" : ""));
     ok.type = "button";
     ok.textContent = confirmLabel;
     actions.append(cancel, ok);
