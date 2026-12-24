@@ -16,6 +16,12 @@ browser ──https/wss──▶ toon-household caddy :443 ──▶ nuzlocke:30
 | `release.yml` | push to `main`, tag `v*`, manual | the same checks, then an amd64 + arm64 image to `ghcr.io/toonvish/nutzelock-tracker`, then **deploy** if `DEPLOY_ENABLED` is `true` |
 | `deploy.yml` | called by release, or manual | SSH with a forced-command key: `deploy sha256:<digest>` |
 
+**The live server** (`nuzlocke.toon-recipe.de`, set up 2026-12-24) was installed without root, so two paths
+differ from the ones below: the stack is in `/home/toon/nuzlocke-tracker` instead of `/opt/nuzlocke-tracker`,
+and the deploy command is `/home/toon/bin/nuzlocke-deploy`. By hand it needs
+`NUZLOCKE_APP_DIR=$HOME/nuzlocke-tracker` in front; the forced command in `authorized_keys` sets it already.
+A cron job of the user `toon` runs the backup at 04:20 and copies it to `~/backups/nuzlocke`.
+
 A deploy that does not become healthy is not adopted: `.env` keeps naming the last healthy image.
 
 ## One-time setup
