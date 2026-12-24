@@ -66,9 +66,37 @@ The first push to `main` publishes the image. A new GHCR package can be private:
 `docker login ghcr.io` once on the VPS).
 
 ```bash
-docker compose pull && docker compose up -d
+docker compose pull
+```
+
+**Moving from Render/Turso?** Bring the data over now, before the first start. The tracker keeps its
+data in a local SQLite file in the volume; Turso is not needed afterwards.
+
+1. Suspend the Render service, so nobody edits a run that has already been copied.
+2. Get the values from Turso: `turso db show <name> --url` and `turso db tokens create <name>`
+   (or copy both from the Render service's environment).
+3. Copy the data. Turso is only read, and every row is compared before the new file is used:
+
+   ```bash
+   export TURSO_DATABASE_URL='libsql://…'
+   read -rs TURSO_AUTH_TOKEN && export TURSO_AUTH_TOKEN      # paste the token, Enter
+   docker compose run --rm -e TURSO_DATABASE_URL -e TURSO_AUTH_TOKEN nuzlocke bun tools/import-turso.ts
+   unset TURSO_AUTH_TOKEN TURSO_DATABASE_URL
+   ```
+
+   Do not put these two into `.env`. If the tracker has already been started and used, run
+   `docker compose stop` first and add `--replace`; the previous file is kept next to the new one.
+
+Then start it:
+
+```bash
+docker compose up -d
 docker compose ps        # STATUS becomes "healthy"
 ```
+
+Share links keep their path (`/s/<id>`), only the hostname changes. Everybody logs in with Discord once
+more and finds their runs again. Delete the Turso database and the Render service once all runs are
+confirmed on the new address.
 
 ### 6. Automatic deploys
 
