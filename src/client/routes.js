@@ -157,40 +157,63 @@ export function renderRunStats() {
   renderParty();
 }
 
-/** Compact sprite strip of the currently-alive team. */
+const isAlive = (e) => e?.status === "caught" && !!e.pokemon_id;
+
+/** Compact sprite strip of the living team; in soullink one tile per linked
+ *  pair (player 1 left, player 2 right), so it's clear who falls with whom. */
 function renderParty() {
   const host = $("#party-strip");
   if (!host) return;
-  const alive = [];
-  for (const route of state.routes)
-    for (const e of route.encounters)
-      if (e.status === "caught" && e.pokemon_id) alive.push({ e, route });
+  const soullink = state.session?.mode === "soullink";
+  const alive = state.routes.filter((r) => r.encounters.some(isAlive));
   host.hidden = !alive.length;
   host.innerHTML = "";
   if (!alive.length) return;
   const label = el("h2", "party-label");
-  label.textContent = "Team";
+  label.textContent = soullink ? "Pairs" : "Team";
   const count = el("span");
   count.textContent = alive.length;
   label.appendChild(count);
   const mons = el("div", "party-mons");
-  for (const { e, route } of alive) {
-    const item = el("div", "party-mon");
-    const box = el("div", "mon");
-    const name = el("span", "party-name");
+  for (const route of alive) {
+    if (!soullink) {
+      mons.appendChild(partyMon(route.encounters.find(isAlive), route));
+      continue;
+    }
+    const pair = el("div", "party-pair");
+    pair.setAttribute("role", "group");
+    pair.setAttribute("aria-label", route.name);
+    const [first, second] = [0, 1].map((slot) =>
+      partyMon(route.encounters.find((e) => e.slot === slot), route, slot),
+    );
+    pair.append(first, icon("link"), second);
+    mons.appendChild(pair);
+  }
+  host.append(label, mons);
+}
+
+/** One Pokémon in the strip; `slot` is set for soullink partners, where the
+ *  side may still be uncaught or no longer alive. */
+function partyMon(e, route, slot) {
+  const item = el("div", "party-mon");
+  const box = el("div", "mon");
+  const name = el("span", "party-name");
+  const who = slot == null ? "" : ` · ${playerLabel(slot)}`;
+  if (e?.pokemon_id) {
     name.textContent = e.nickname || displayName(e.pokemon_name);
     const img = document.createElement("img");
     img.src = e.sprite_url || spriteUrl(e.pokemon_id);
     img.alt = "";
     img.loading = "lazy";
     img.decoding = "async";
-    const who = state.session?.mode === "soullink" ? ` · ${playerLabel(e.slot)}` : "";
-    item.title = `${e.nickname || displayName(e.pokemon_name)} — ${route.name}${who}`;
     box.appendChild(img);
-    item.append(box, name);
-    mons.appendChild(item);
-  }
-  host.append(label, mons);
+  } else name.textContent = "No partner";
+  const out = !isAlive(e);
+  if (out) item.classList.add("out");
+  const status = out && e?.status ? ` (${STATUS_LABELS[e.status]})` : "";
+  item.title = `${name.textContent}${status} — ${route.name}${who}`;
+  item.append(box, name);
+  return item;
 }
 
 // ---- Drag-to-reorder ----

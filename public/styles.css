@@ -723,6 +723,34 @@ body:not([data-view="sessions-view"]) #logout-btn {
   font-weight: 600;
 }
 
+/* Soullink: two partners on one tile, chained at the feet. */
+.party-pair {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  padding: 6px 8px 8px;
+  background: color-mix(in srgb, var(--surface) 55%, transparent);
+  border-radius: var(--r-md);
+}
+.party-pair > .icon {
+  position: absolute;
+  top: 48px;
+  left: 50%;
+  z-index: 1;
+  width: 26px;
+  height: 26px;
+  padding: 5px;
+  background: var(--surface);
+  border-radius: 50%;
+  transform: translateX(-50%);
+}
+.party-mon.out {
+  opacity: 0.55;
+}
+.party-mon.out img {
+  filter: grayscale(1);
+}
+
 /* ---- Rail panels ---- */
 .panel {
   padding: 16px;
@@ -1833,6 +1861,10 @@ body:not([data-view="sessions-view"]) #logout-btn {
     justify-items: center;
     width: 100%;
     gap: 10px 4px;
+  }
+  .party-mons:has(.party-pair) {
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 10px;
   }
   .rail {
     grid-template-columns: minmax(0, 1fr);
