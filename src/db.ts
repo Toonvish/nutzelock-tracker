@@ -600,7 +600,8 @@ export async function getEncounterSessionId(
 
 /**
  * Update an encounter and, in soullink sessions, propagate to the partner slot:
- *   fainted | missed -> partner becomes 'bro_failed'; boxed -> partner 'boxed'.
+ *   fainted | missed -> partner becomes 'bro_failed'; boxed -> partner 'boxed';
+ *   caught -> a boxed partner comes out of the box too, any other is left alone.
  */
 export async function updateEncounter(
   id: number,
@@ -659,9 +660,11 @@ export async function updateEncounter(
       let partnerStatus: Status | null = null;
       if (st === "fainted" || st === "missed") partnerStatus = "bro_failed";
       else if (st === "boxed") partnerStatus = "boxed";
+      else if (st === "caught") partnerStatus = "caught";
       if (partnerStatus)
         partner = (await one(
-          "UPDATE encounters SET status = ? WHERE route_id = ? AND slot = ? RETURNING *",
+          `UPDATE encounters SET status = ? WHERE route_id = ? AND slot = ?
+           ${st === "caught" ? "AND status = 'boxed'" : ""} RETURNING *`,
           [partnerStatus, encounter.route_id, encounter.slot === 0 ? 1 : 0],
         )) as EncounterRow | null;
     }

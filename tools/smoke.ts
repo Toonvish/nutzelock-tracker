@@ -73,6 +73,20 @@ try {
   check(route.ok, "a route can be added");
   check(await synced, "the change reaches a second client over the WebSocket");
 
+  const { encounters } = (await route.json()) as { encounters: { id: number }[] };
+  const setStatus = async (i: number, status: string) => {
+    const res = await fetch(`${base}/api/encounters/${encounters[i]!.id}`, {
+      method: "PUT",
+      headers,
+      body: JSON.stringify({ status }),
+    });
+    return ((await res.json()) as { partner: { status: string } | null }).partner?.status;
+  };
+  check((await setStatus(0, "boxed")) === "boxed", "boxing one soullink partner boxes the other");
+  check((await setStatus(0, "caught")) === "caught", "unboxing one unboxes the other");
+  check((await setStatus(1, "fainted")) === "bro_failed", "a fainted partner fails the other");
+  check((await setStatus(1, "caught")) === undefined, "alive leaves a partner that isn't boxed alone");
+
   let last = 201;
   for (let i = 0; i < 31; i++) last = (await create("192.0.2.2")).status;
   check(last === 429, "guest creation is limited per address");

@@ -31,7 +31,7 @@ The server binds `0.0.0.0` and serves three pages: `/login`, `/sessions` (your s
 - **Sessions & runs** — a session holds the routes; within it you keep multiple **runs (attempts)**, switched with a run-number select. **"+ New run"** copies the current routes + level caps with **empty encounters** and stays on the page.
 - **Routes** — free-text names you add as you play (e.g. `Route 1`, `Viridian Forest`); drag the grip handle to reorder.
 - **Encounters** — pick a Pokémon (sprite-thumbnail dropdown backed by the full PokéAPI list, cached in `localStorage`), give it a **nickname**, set a **status** (`Alive` / `Boxed` / `Fainted` / `Missed`; defaults to *Alive* on capture). Per encounter: an **info** modal (base stat total + ability effects) and an **evolve** button.
-- **Soullink mode** — two encounters per route, one per player. Status is linked: if one side **faints** or is **missed**, the partner's becomes **"Bro failed"**; if one is **boxed**, the partner is boxed too; *alive* stays independent.
+- **Soullink mode** — two encounters per route, one per player. Status is linked: if one side **faints** or is **missed**, the partner's becomes **"Bro failed"**; if one is **boxed**, the partner is boxed too, and setting one back to **alive** takes a boxed partner out of the box with it. Otherwise *alive* stays independent.
 - **Level caps**, a per-generation **type chart**, and a **type-matchup** calculator (rom-hack typings supported).
 - **Live sync** — everyone viewing a session connects over WebSocket; any change appears for the others instantly (green dot = connected).
 - **Dupes clause** — warns if a Pokémon's evolution line is already an encounter elsewhere in the run.

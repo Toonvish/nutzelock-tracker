@@ -534,7 +534,13 @@ export async function patchEncounter(enc, fields) {
     partner = route?.encounters.find((e) => e.slot !== enc.slot) || null;
     const st = fields.status;
     const ps =
-      st === "fainted" || st === "missed" ? "bro_failed" : st === "boxed" ? "boxed" : null;
+      st === "fainted" || st === "missed"
+        ? "bro_failed"
+        : st === "boxed"
+          ? "boxed"
+          : st === "caught" && partner?.status === "boxed"
+            ? "caught"
+            : null;
     if (partner && ps) {
       partnerBefore = { ...partner };
       partner.status = ps;
